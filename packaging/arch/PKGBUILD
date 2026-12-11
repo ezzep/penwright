@@ -1,0 +1,37 @@
+# Maintainer: Ezra
+# Builds Penwright from this source checkout. From this folder run:
+#   makepkg -si
+pkgname=penwright
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Word processor with a classic layout: KDE interface on the LibreOffice engine"
+arch=('x86_64')
+license=('GPL-3.0-or-later')
+# The engine is the system LibreOffice. libreoffice-still works too: swap it in below.
+depends=('qt6-base' 'kxmlgui' 'ki18n' 'kcoreaddons' 'kconfigwidgets' 'breeze-icons' 'libreoffice-fresh')
+makedepends=('cmake' 'extra-cmake-modules')
+optdepends=('hunspell-en_us: American English spell checking')
+source=()
+sha256sums=()
+
+_srcroot() {
+  realpath "$startdir/../.."
+}
+
+build() {
+  cmake -B build -S "$(_srcroot)" \
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DWITH_KF6=ON \
+    -DBUILD_TESTING=ON
+  cmake --build build
+}
+
+check() {
+  QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 "$(_srcroot)/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

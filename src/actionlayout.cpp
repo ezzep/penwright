@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "actionlayout.h"
+
+#include <QAction>
+#include <QCoreApplication>
+#include <QFile>
+#include <QMainWindow>
+#include <QMenuBar>
+#include <QToolBar>
+#include <QXmlStreamReader>
+
+namespace ActionLayout
+{
+void build(QMainWindow *window, const QString &rcPath, const QHash<QString, QAction *> &actions)
+{
+    QFile file(rcPath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        qWarning("Cannot read UI layout %s", qPrintable(rcPath));
+        return;
+    }
+
+    QXmlStreamReader xml(&file);
+    QMenu *menu = nullptr;
+    QToolBar *toolbar = nullptr;
+    const auto addEntry = [&](QAction *action) {
+        if (menu)
+            menu->addAction(action);
+        else if (toolbar)
+            toolbar->addAction(action);
+    };
+
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement()) {
+            const auto name = xml.name();
+            if (name == QLatin1String("Menu")) {
+                menu = new QMenu(window);
+                menu->setObjectName(xml.attributes().value(QLatin1String("name")).toString());
+            } else if (name == QLatin1String("ToolBar")) {
+                toolbar = new QToolBar(window);
+                toolbar->setObjectName(xml.attributes().value(QLatin1String("name")).toString());
+                toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+                window->addToolBar(toolbar);
+            } else if (name == QLatin1String("text")) {
+                const QString text = QCoreApplication::translate("penwright", xml.readElementText().toUtf8().constData());
+                if (menu)
+                    menu->setTitle(text);
+                else if (toolbar)
+                    toolbar->setWindowTitle(text);
+            } else if (name == QLatin1String("Action")) {
+                if (QAction *a = actions.value(xml.attributes().value(QLatin1String("name")).toString()))
+                    addEntry(a);
+            } else if (name == QLatin1String("Separator")) {
+                if (menu)
+                    menu->addSeparator();
+                else if (toolbar)
+                    toolbar->addSeparator();
+            }
+        } else if (xml.isEndElement()) {
+            if (xml.name() == QLatin1String("Menu") && menu) {
+                window->menuBar()->addMenu(menu);
+                menu = nullptr;
+            } else if (xml.name() == QLatin1String("ToolBar")) {
+                toolbar = nullptr;
+            }
+        }
+    }
+    if (xml.hasError())
+        qWarning("UI layout %s: %s", qPrintable(rcPath), qPrintable(xml.errorString()));
+}
+}

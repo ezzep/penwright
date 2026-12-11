@@ -1,0 +1,51 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  arch-kde:
+    name: Arch Linux, KDE Frameworks 6 (like CachyOS)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git cmake extra-cmake-modules \
+            qt6-base kxmlgui ki18n kcoreaddons kconfigwidgets breeze-icons libreoffice-fresh
+      - uses: actions/checkout@v4
+      - name: Build and test with CMake
+        run: |
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=RelWithDebInfo -DWITH_KF6=ON
+          cmake --build build -j"$(nproc)"
+          QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+      - name: Check the KDE interface was built
+        run: grep -q 'KDE Frameworks 6 interface: ON' <(cmake -B build -S . 2>&1)
+      - name: Build the package with makepkg
+        run: |
+          useradd -m builder
+          chown -R builder: "$GITHUB_WORKSPACE"
+          cd packaging/arch
+          su builder -c 'makepkg --noconfirm --nodeps'
+          ls -l *.pkg.tar.*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: penwright-arch-package
+          path: packaging/arch/*.pkg.tar.*
+
+  ubuntu-qt:
+    name: Ubuntu, plain Qt 6
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ qt6-base-dev libreofficekit-dev libreoffice-writer
+      - name: Build and test
+        run: |
+          cmake -B build -S . -DWITH_KF6=OFF
+          cmake --build build -j"$(nproc)"
+          QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure

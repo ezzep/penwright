@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>penwright</id>
+  <name>Penwright</name>
+  <summary>Word processor with a classic layout on the LibreOffice engine</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>Penwright is a KDE word processor with a classic, fast layout. It uses the
+    LibreOffice engine for page layout and file formats, so it opens and saves
+    OpenDocument (.odt) and Word (.docx) files and can open old Lotus Word Pro (.lwp) files.</p>
+  </description>
+  <launchable type="desktop-id">penwright.desktop</launchable>
+  <releases>
+    <release version="0.1.0" date="2026-12-11"/>
+  </releases>
+</component>
