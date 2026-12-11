@@ -22,7 +22,9 @@ jobs:
           cmake --build build -j"$(nproc)"
           QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
       - name: Check the KDE interface was built
-        run: grep -q 'KDE Frameworks 6 interface: ON' <(cmake -B build -S . 2>&1)
+        run: |
+          cmake -B build -S . > configure.log 2>&1
+          grep -q 'KDE Frameworks 6 interface: ON' configure.log
       - name: Build the package with makepkg
         run: |
           useradd -m builder
