@@ -9,7 +9,8 @@ arch=('x86_64')
 license=('GPL-3.0-or-later')
 # The engine is the system LibreOffice. libreoffice-still works too: swap it in below.
 depends=('qt6-base' 'kxmlgui' 'ki18n' 'kcoreaddons' 'kconfigwidgets' 'breeze-icons' 'libreoffice-fresh')
-makedepends=('cmake' 'extra-cmake-modules')
+# libreoffice-fresh-sdk provides the LibreOfficeKit headers (build time only).
+makedepends=('cmake' 'extra-cmake-modules' 'libreoffice-fresh-sdk')
 optdepends=('hunspell-en_us: American English spell checking')
 source=()
 sha256sums=()

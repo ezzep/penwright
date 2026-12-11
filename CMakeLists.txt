@@ -38,12 +38,12 @@ endif()
 message(STATUS "KDE Frameworks 6 interface: ${HAVE_KF6}")
 
 # LibreOfficeKit is header-only on our side: the engine is loaded at run time with dlopen().
-# Arch installs the headers under /usr/include/libreoffice, Debian and Ubuntu under /usr/include.
+# Arch ships the headers in libreoffice-fresh-sdk; some layouts use /usr/include/libreoffice.
 find_path(LOK_INCLUDE_DIR LibreOfficeKit/LibreOfficeKit.hxx
           PATH_SUFFIXES libreoffice
           HINTS /usr/include /usr/lib/libreoffice/sdk/include /opt/libreoffice/sdk/include)
 if(NOT LOK_INCLUDE_DIR)
-    message(FATAL_ERROR "LibreOfficeKit headers not found. Install LibreOffice (Arch: libreoffice-fresh, "
+    message(FATAL_ERROR "LibreOfficeKit headers not found. Install them (Arch: libreoffice-fresh-sdk, "
                         "Debian/Ubuntu: libreofficekit-dev) or set LOK_INCLUDE_DIR.")
 endif()
 
