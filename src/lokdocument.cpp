@@ -5,10 +5,13 @@
 #include <LibreOfficeKit/LibreOfficeKitEnums.h>
 
 #include <QFile>
+#include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMetaObject>
+#include <QTimer>
+#include <utility>
 #include <QUrl>
 
 QRect parseLokRect(const QByteArray &input)
@@ -42,6 +45,35 @@ QVector<QRect> parseLokRects(const QByteArray &payload)
             rects.append(r);
     }
     return rects;
+}
+
+QString lockFilePath(const QString &documentPath)
+{
+    const QFileInfo info(documentPath);
+    return info.absoluteDir().filePath(QStringLiteral(".~lock.") + info.fileName() + QLatin1Char('#'));
+}
+
+std::optional<DocumentLock> documentLock(const QString &documentPath)
+{
+    QFile file(lockFilePath(documentPath));
+    if (!file.open(QIODevice::ReadOnly))
+        return std::nullopt;
+    // "<full name>,<user>,<host>,<date>,<profile url>;"
+    QString line = QString::fromUtf8(file.readAll()).trimmed();
+    if (line.endsWith(QLatin1Char(';')))
+        line.chop(1);
+    const QStringList parts = line.split(QLatin1Char(','));
+    DocumentLock lock;
+    lock.user = parts.value(0).trimmed().isEmpty() ? parts.value(1) : parts.value(0);
+    lock.host = parts.value(2);
+    lock.since = parts.value(3);
+    lock.profile = parts.value(4);
+    return lock;
+}
+
+bool removeDocumentLock(const QString &documentPath)
+{
+    return QFile::remove(lockFilePath(documentPath));
 }
 
 std::unique_ptr<LokDocument> LokDocument::open(const QString &path, QString *error)
@@ -80,9 +112,12 @@ LokDocument::LokDocument(lok::Document *doc)
     : m_doc(doc)
 {
     m_doc->initializeForRendering("{}");
+    m_viewId = m_doc->getView();
     m_bgra = m_doc->getTileMode() == LOK_TILEMODE_BGRA;
     m_doc->registerCallback(&LokDocument::callback, this);
     refreshSize();
+    // Should the engine never say it's ready, don't hold commands forever.
+    QTimer::singleShot(3000, this, &LokDocument::markReady);
 }
 
 LokDocument::~LokDocument()
@@ -100,11 +135,13 @@ void LokDocument::refreshSize()
 
 int LokDocument::pageCount() const
 {
+    activate();
     return m_doc->getParts();
 }
 
 QImage LokDocument::render(const QSize &pixelSize, const QRect &twips) const
 {
+    activate();
     QImage image(pixelSize, m_bgra ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGBA8888_Premultiplied);
     if (image.isNull() || twips.isEmpty())
         return image;
@@ -116,21 +153,46 @@ QImage LokDocument::render(const QSize &pixelSize, const QRect &twips) const
 
 void LokDocument::postKey(int type, int charCode, int keyCode)
 {
+    activate();
     m_doc->postKeyEvent(type, charCode, keyCode);
 }
 
 void LokDocument::postMouse(int type, const QPoint &twips, int count, int buttons, int modifiers)
 {
+    activate();
     m_doc->postMouseEvent(type, twips.x(), twips.y(), count, buttons, modifiers);
+}
+
+void LokDocument::activate() const
+{
+    if (m_viewId >= 0 && m_doc->getView() != m_viewId)
+        m_doc->setView(m_viewId);
+}
+
+void LokDocument::markReady()
+{
+    if (m_ready)
+        return;
+    m_ready = true;
+    const auto pending = std::exchange(m_pendingUno, {});
+    for (const auto &[command, args] : pending)
+        uno(command, args);
 }
 
 void LokDocument::uno(const QByteArray &command, const QByteArray &jsonArgs)
 {
-    m_doc->postUnoCommand(command.constData(), jsonArgs.isEmpty() ? nullptr : jsonArgs.constData());
+    if (!m_ready) {
+        m_pendingUno.append({command, jsonArgs});
+        return;
+    }
+    activate();
+    static const bool debug = qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_CALLBACKS");
+    m_doc->postUnoCommand(command.constData(), jsonArgs.isEmpty() ? nullptr : jsonArgs.constData(), debug);
 }
 
 bool LokDocument::saveAs(const QString &path, const QString &format, bool takeOwnership, QString *error)
 {
+    activate();
     const QByteArray url = QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()).toEncoded();
     const QByteArray fmt = format.toUtf8();
     const bool ok = m_doc->saveAs(url.constData(), fmt.constData(), takeOwnership ? "TakeOwnership" : nullptr);
@@ -143,8 +205,31 @@ bool LokDocument::saveAs(const QString &path, const QString &format, bool takeOw
     return ok;
 }
 
+QVector<QRect> LokDocument::pageRects() const
+{
+    activate();
+    char *rects = m_doc->getPartPageRectangles();
+    if (!rects)
+        return {};
+    const QVector<QRect> result = parseLokRects(QByteArray(rects));
+    free(rects);
+    return result;
+}
+
+QJsonValue LokDocument::commandValues(const QByteArray &command) const
+{
+    activate();
+    char *values = m_doc->getCommandValues(command.constData());
+    if (!values)
+        return {};
+    const QJsonObject obj = QJsonDocument::fromJson(QByteArray(values)).object();
+    free(values);
+    return obj.value(QStringLiteral("commandValues"));
+}
+
 QByteArray LokDocument::selection(const QByteArray &mimeType) const
 {
+    activate();
     char *text = m_doc->getTextSelection(mimeType.constData());
     if (!text)
         return {};
@@ -155,6 +240,7 @@ QByteArray LokDocument::selection(const QByteArray &mimeType) const
 
 bool LokDocument::paste(const QByteArray &mimeType, const QByteArray &data)
 {
+    activate();
     return m_doc->paste(mimeType.constData(), data.constData(), size_t(data.size()));
 }
 
@@ -162,12 +248,18 @@ void LokDocument::callback(int type, const char *payload, void *data)
 {
     auto *self = static_cast<LokDocument *>(data);
     const QByteArray copy(payload ? payload : "");
+    static const bool debug = qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_CALLBACKS");
+    if (debug && type != LOK_CALLBACK_INVALIDATE_TILES)
+        qDebug("lok callback %d: %s", type, copy.left(200).constData());
     // LibreOffice may call us from its own thread; hop to ours.
     QMetaObject::invokeMethod(self, [self, type, copy] { self->handleCallback(type, copy); }, Qt::QueuedConnection);
 }
 
 void LokDocument::handleCallback(int type, const QByteArray &payload)
 {
+    // The view is live once it reports a cursor or a command state.
+    if (!m_ready && (type == LOK_CALLBACK_INVALIDATE_VISIBLE_CURSOR || type == LOK_CALLBACK_STATE_CHANGED))
+        QTimer::singleShot(50, this, &LokDocument::markReady);
     switch (type) {
     case LOK_CALLBACK_INVALIDATE_TILES:
         Q_EMIT invalidated(parseLokRect(payload));
@@ -211,6 +303,11 @@ void LokDocument::handleCallback(int type, const QByteArray &payload)
     case LOK_CALLBACK_HYPERLINK_CLICKED:
         Q_EMIT hyperlinkClicked(QString::fromUtf8(payload));
         break;
+    case LOK_CALLBACK_CONTEXT_CHANGED: {
+        const QJsonObject obj = QJsonDocument::fromJson(payload).object();
+        Q_EMIT contextChanged(obj.value(QStringLiteral("context")).toString());
+        break;
+    }
     default:
         break;
     }

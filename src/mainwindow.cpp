@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
 #include "actionlayout.h"
+#include "documentoutline.h"
 #include "documentview.h"
+#include "infobox.h"
+#include "lokcommands.h"
+#include "pickerbutton.h"
+#include "unoargs.h"
 #include "i18n.h"
 #include "lokdocument.h"
 #include "lokkeys.h"
@@ -22,10 +27,22 @@
 #include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QMimeData>
 #include <QStatusBar>
 #include <QStandardPaths>
 #include <QToolButton>
+#include <QTimer>
+#include <QDockWidget>
+#include <QInputDialog>
+#include <QRegularExpression>
+#include <QSlider>
+#include <QTabBar>
+#include <QToolBar>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+#include <QWindow>
+#include <cmath>
 
 #ifdef HAVE_KF6
 #include <KActionCollection>
@@ -67,10 +84,53 @@ MainWindow::MainWindow(QWidget *parent)
     setAcceptDrops(true);
 
     m_view = new DocumentView(this);
-    setCentralWidget(m_view);
+    m_outline = new DocumentOutline(this);
+    auto *central = new QWidget(this);
+    auto *column = new QVBoxLayout(central);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    column->addWidget(m_outline->tabBar());
+    column->addWidget(m_view, 1);
+    setCentralWidget(central);
+    connect(m_outline, &DocumentOutline::aboutToJump, m_view, &DocumentView::bringNextCursorToTop);
+    connect(m_outline, &DocumentOutline::jumped, m_view, [this] { m_view->setFocus(); });
 
     setupActions();
     setupStatusBar();
+
+    m_infoBox = new InfoBox(m_actions, this);
+    m_infoDock = new QDockWidget(i18n("InfoBox"), this);
+    m_infoDock->setObjectName(QStringLiteral("infoBoxDock"));
+    m_infoDock->setWidget(m_infoBox);
+    addDockWidget(Qt::RightDockWidgetArea, m_infoDock);
+
+    m_outlineDock = new QDockWidget(i18n("Outline"), this);
+    m_outlineDock->setObjectName(QStringLiteral("outlineDock"));
+    m_outlineDock->setWidget(m_outline->tree());
+    addDockWidget(Qt::LeftDockWidgetArea, m_outlineDock);
+    m_outlineDock->hide();
+    connect(m_outlineDock, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+        if (visible)
+            m_outline->scheduleRefresh(100);
+    });
+
+    QAction *showInfo = m_infoDock->toggleViewAction();
+    showInfo->setText(i18n("Show &InfoBox"));
+    showInfo->setIcon(QIcon::fromTheme(QStringLiteral("document-properties")));
+    showInfo->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_I));
+    QAction *showOutline = m_outlineDock->toggleViewAction();
+    showOutline->setText(i18n("Show &Outline"));
+    showOutline->setIcon(QIcon::fromTheme(QStringLiteral("view-list-tree")));
+    for (auto [name, action] : {std::pair{QStringLiteral("view_show_infobox"), showInfo},
+                                std::pair{QStringLiteral("view_show_outline"), showOutline}}) {
+#ifdef HAVE_KF6
+        actionCollection()->addAction(name, action);
+        actionCollection()->setDefaultShortcut(action, action->shortcut());
+#else
+        QWidget::addAction(action);
+#endif
+        m_actions.insert(name, action);
+    }
 
 #ifdef HAVE_KF6
     setupGUI(QSize(1100, 850), Default, QStringLiteral("penwrightui.rc"));
@@ -86,6 +146,7 @@ MainWindow::MainWindow(QWidget *parent)
     help->addAction(i18n("About &Qt"), qApp, &QApplication::aboutQt);
     resize(1100, 850);
 #endif
+
 }
 
 MainWindow::~MainWindow()
@@ -110,20 +171,23 @@ QAction *MainWindow::addAction(const QString &name, const QString &text, const Q
     return action;
 }
 
-QAction *MainWindow::addUnoToggle(const QString &name, const QString &text, const QString &icon,
-                                  const QKeySequence &shortcut, const QByteArray &command)
+QAction *MainWindow::addUnoAction(const QString &name, const QString &text, const QString &icon,
+                                  const QKeySequence &shortcut, const QByteArray &command, bool checkable,
+                                  const QByteArray &args)
 {
-    QAction *action = addAction(name, text, icon, shortcut, [this, command] {
+    QAction *action = addAction(name, text, icon, shortcut, [this, command, args] {
         if (m_doc)
-            m_doc->uno(command);
+            m_doc->uno(command, args);
     });
-    action->setCheckable(true);
-    // The engine reports the real state back; don't let Qt flip the check mark on its own.
-    connect(action, &QAction::triggered, action, [this, action, command] {
-        if (m_doc)
-            action->setChecked(m_doc->state(QString::fromLatin1(command)) == QLatin1String("true"));
-    });
-    m_unoToggles.insert(QString::fromLatin1(command), action);
+    action->setCheckable(checkable);
+    if (checkable) {
+        // The engine reports the real state back; don't let Qt flip the check mark on its own.
+        connect(action, &QAction::triggered, action, [this, action, command] {
+            if (m_doc)
+                action->setChecked(m_doc->state(QString::fromLatin1(command)) == QLatin1String("true"));
+        });
+    }
+    m_unoActions.insert(QString::fromLatin1(command), action);
     return action;
 }
 
@@ -166,28 +230,138 @@ void MainWindow::setupActions()
     addAction(QStringLiteral("view_zoom_page_width"), i18n("Zoom to Page &Width"), QStringLiteral("zoom-fit-width"),
               QKeySequence(), [this] { m_view->zoomToPageWidth(); });
 
-    addUnoToggle(QStringLiteral("format_bold"), i18n("&Bold"), QStringLiteral("format-text-bold"),
-                 QKeySequence::Bold, ".uno:Bold");
-    addUnoToggle(QStringLiteral("format_italic"), i18n("&Italic"), QStringLiteral("format-text-italic"),
-                 QKeySequence::Italic, ".uno:Italic");
-    addUnoToggle(QStringLiteral("format_underline"), i18n("&Underline"), QStringLiteral("format-text-underline"),
-                 QKeySequence::Underline, ".uno:Underline");
-    addUnoToggle(QStringLiteral("format_align_left"), i18n("Align &Left"), QStringLiteral("format-justify-left"),
-                 QKeySequence(Qt::CTRL | Qt::Key_L), ".uno:LeftPara");
-    addUnoToggle(QStringLiteral("format_align_center"), i18n("&Center"), QStringLiteral("format-justify-center"),
-                 QKeySequence(Qt::CTRL | Qt::Key_E), ".uno:CenterPara");
-    addUnoToggle(QStringLiteral("format_align_right"), i18n("Align &Right"), QStringLiteral("format-justify-right"),
-                 QKeySequence(Qt::CTRL | Qt::Key_R), ".uno:RightPara");
-    addUnoToggle(QStringLiteral("format_align_justify"), i18n("&Justify"), QStringLiteral("format-justify-fill"),
-                 QKeySequence(Qt::CTRL | Qt::Key_J), ".uno:JustifyPara");
+    const auto toggle = [this](const char *name, const QString &text, const char *icon, const QKeySequence &key,
+                               const char *command) {
+        return addUnoAction(QString::fromLatin1(name), text, QString::fromLatin1(icon), key, command, true);
+    };
+    const auto command = [this](const char *name, const QString &text, const char *icon, const QKeySequence &key,
+                                const char *cmd) {
+        return addUnoAction(QString::fromLatin1(name), text, QString::fromLatin1(icon), key, cmd, false);
+    };
+
+    toggle("format_bold", i18n("&Bold"), "format-text-bold", QKeySequence::Bold, ".uno:Bold");
+    toggle("format_italic", i18n("&Italic"), "format-text-italic", QKeySequence::Italic, ".uno:Italic");
+    toggle("format_underline", i18n("&Underline"), "format-text-underline", QKeySequence::Underline, ".uno:Underline");
+    toggle("format_strikeout", i18n("&Strikethrough"), "format-text-strikethrough", QKeySequence(), ".uno:Strikeout");
+    toggle("format_superscript", i18n("Su&perscript"), "format-text-superscript",
+           QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P), ".uno:SuperScript");
+    toggle("format_subscript", i18n("Su&bscript"), "format-text-subscript",
+           QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_B), ".uno:SubScript");
+    toggle("format_align_left", i18n("Align &Left"), "format-justify-left", QKeySequence(Qt::CTRL | Qt::Key_L), ".uno:LeftPara");
+    toggle("format_align_center", i18n("&Center"), "format-justify-center", QKeySequence(Qt::CTRL | Qt::Key_E), ".uno:CenterPara");
+    toggle("format_align_right", i18n("Align &Right"), "format-justify-right", QKeySequence(Qt::CTRL | Qt::Key_R), ".uno:RightPara");
+    toggle("format_align_justify", i18n("&Justify"), "format-justify-fill", QKeySequence(Qt::CTRL | Qt::Key_J), ".uno:JustifyPara");
+    toggle("format_bullets", i18n("&Bullets"), "format-list-unordered", QKeySequence(), ".uno:DefaultBullet");
+    toggle("format_numbering", i18n("&Numbering"), "format-list-ordered", QKeySequence(), ".uno:DefaultNumbering");
+    command("format_indent_more", i18n("Increase Indent"), "format-indent-more", QKeySequence(), ".uno:IncrementIndent");
+    command("format_indent_less", i18n("Decrease Indent"), "format-indent-less", QKeySequence(), ".uno:DecrementIndent");
+    command("format_space_more", i18n("More Space Between Paragraphs"), "format-add-node", QKeySequence(), ".uno:ParaspaceIncrease");
+    command("format_space_less", i18n("Less Space Between Paragraphs"), "format-remove-node", QKeySequence(), ".uno:ParaspaceDecrease");
+    command("format_clear", i18n("Clear &Direct Formatting"), "edit-clear", QKeySequence(Qt::CTRL | Qt::Key_M), ".uno:ResetAttributes");
+
+    addAction(QStringLiteral("insert_table"), i18n("&Table…"), QStringLiteral("insert-table"),
+              QKeySequence(Qt::CTRL | Qt::Key_F12), [this] { insertTable(); });
+    addAction(QStringLiteral("insert_image"), i18n("&Image…"), QStringLiteral("insert-image"),
+              QKeySequence(), [this] { insertImage(); });
+    command("insert_page_break", i18n("&Page Break"), "insert-page-break", QKeySequence(Qt::CTRL | Qt::Key_Return), ".uno:InsertPagebreak");
+
+    m_tableActions = {
+        command("table_insert_row_above", i18n("Insert Row Above"), "edit-table-insert-row-above", QKeySequence(), ".uno:InsertRowsBefore"),
+        command("table_insert_row_below", i18n("Insert Row Below"), "edit-table-insert-row-below", QKeySequence(), ".uno:InsertRowsAfter"),
+        command("table_insert_column_left", i18n("Insert Column Left"), "edit-table-insert-column-left", QKeySequence(), ".uno:InsertColumnsBefore"),
+        command("table_insert_column_right", i18n("Insert Column Right"), "edit-table-insert-column-right", QKeySequence(), ".uno:InsertColumnsAfter"),
+        command("table_delete_rows", i18n("Delete Rows"), "edit-table-delete-row", QKeySequence(), ".uno:DeleteRows"),
+        command("table_delete_columns", i18n("Delete Columns"), "edit-table-delete-column", QKeySequence(), ".uno:DeleteColumns"),
+        command("table_merge_cells", i18n("Merge Cells"), "edit-table-cell-merge", QKeySequence(), ".uno:MergeCells"),
+        command("table_delete", i18n("Delete Table"), "edit-table-delete", QKeySequence(), ".uno:DeleteTable"),
+    };
+    for (QAction *a : std::as_const(m_tableActions))
+        a->setVisible(false);
+
+    QAction *dividers = addAction(QStringLiteral("view_divider_tabs"), i18n("Show &Divider Tabs"), QStringLiteral("tab-new"),
+                                  QKeySequence(), [] {});
+    dividers->setCheckable(true);
+    dividers->setChecked(true);
+    connect(dividers, &QAction::toggled, this, [this](bool on) {
+        m_outline->tabBar()->setVisible(on);
+        if (on)
+            m_outline->scheduleRefresh(100);
+    });
+    QAction *focus = addAction(QStringLiteral("view_focus_mode"), i18n("&Focus Mode"), QStringLiteral("view-fullscreen"),
+                               QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F), [] {});
+    focus->setCheckable(true);
+    connect(focus, &QAction::toggled, this, &MainWindow::setFocusMode);
+    // Esc leaves focus mode (the shortcut only exists while it's on, so Esc still reaches the document otherwise).
+    auto *leaveFocus = new QAction(this);
+    leaveFocus->setShortcut(Qt::Key_Escape);
+    leaveFocus->setEnabled(false);
+    QWidget::addAction(leaveFocus);
+    connect(leaveFocus, &QAction::triggered, focus, [focus] { focus->setChecked(false); });
+    connect(focus, &QAction::toggled, leaveFocus, &QAction::setEnabled);
 }
 
 void MainWindow::setupStatusBar()
 {
-    m_pageLabel = new QLabel(this);
+    // Word Pro's clickable status bar: style, font and size pickers, then the page.
+    m_stylePicker = new PickerButton(i18n("Style"), this);
+    m_stylePicker->setToolTip(i18n("Paragraph style"));
+    m_stylePicker->setItemsProvider([this] { return LokCommands::paragraphStyles(m_doc.get()); });
+    connect(m_stylePicker, &PickerButton::picked, this, [this](const QString &s) {
+        LokCommands::setParagraphStyle(m_doc.get(), s);
+        m_view->setFocus();
+    });
+
+    m_fontPicker = new PickerButton(i18n("Font"), this);
+    m_fontPicker->setToolTip(i18n("Font"));
+    m_fontPicker->setRecentCount(5);
+    m_fontPicker->setItemsProvider([this] { return LokCommands::fontNames(m_doc.get()); });
+    connect(m_fontPicker, &PickerButton::picked, this, [this](const QString &f) {
+        LokCommands::setFont(m_doc.get(), f);
+        m_view->setFocus();
+    });
+
+    m_sizePicker = new PickerButton(i18n("Size"), this);
+    m_sizePicker->setToolTip(i18n("Font size (type any size and press Enter)"));
+    m_sizePicker->setAcceptsFreeText(true);
+    m_sizePicker->setItemsProvider([] {
+        return QStringList{QStringLiteral("8"), QStringLiteral("9"), QStringLiteral("10"), QStringLiteral("10.5"),
+                           QStringLiteral("11"), QStringLiteral("12"), QStringLiteral("14"), QStringLiteral("16"),
+                           QStringLiteral("18"), QStringLiteral("20"), QStringLiteral("24"), QStringLiteral("28"),
+                           QStringLiteral("32"), QStringLiteral("36"), QStringLiteral("48"), QStringLiteral("72")};
+    });
+    connect(m_sizePicker, &PickerButton::picked, this, [this](const QString &s) {
+        bool ok = false;
+        const double pt = QString(s).replace(QLatin1Char(','), QLatin1Char('.')).toDouble(&ok);
+        if (ok)
+            LokCommands::setFontSize(m_doc.get(), pt);
+        m_view->setFocus();
+    });
+
+    m_pagePicker = new PickerButton(i18n("Page"), this);
+    m_pagePicker->setToolTip(i18n("Go to page"));
+    m_pagePicker->setItemsProvider([this] {
+        QStringList pages;
+        const int count = m_doc ? m_doc->pageRects().size() : 0;
+        for (int i = 1; i <= count; ++i)
+            pages << i18n("Page %1", i);
+        return pages;
+    });
+    connect(m_pagePicker, &PickerButton::picked, this, [this](const QString &s) {
+        static const QRegularExpression number(QStringLiteral("(\\d+)"));
+        const auto m = number.match(s);
+        if (m.hasMatch())
+            goToPage(m.captured(1).toInt());
+    });
+
     m_wordsLabel = new QLabel(this);
     m_zoomLabel = new QLabel(this);
-    statusBar()->addWidget(m_pageLabel);
+    m_zoomLabel->setMinimumWidth(QFontMetrics(m_zoomLabel->font()).horizontalAdvance(QStringLiteral("600%")) + 6);
+    m_zoomLabel->setAlignment(Qt::AlignCenter);
+
+    statusBar()->addWidget(m_stylePicker);
+    statusBar()->addWidget(m_fontPicker);
+    statusBar()->addWidget(m_sizePicker);
+    statusBar()->addWidget(m_pagePicker);
     statusBar()->addWidget(m_wordsLabel, 1);
 
     auto *zoomOut = new QToolButton(this);
@@ -196,17 +370,55 @@ void MainWindow::setupStatusBar()
     auto *zoomIn = new QToolButton(this);
     zoomIn->setDefaultAction(m_actions.value(QStringLiteral("view_zoom_in")));
     zoomIn->setAutoRaise(true);
+    // The slider works on a log scale so 50%, 100% and 200% sit evenly apart.
+    m_zoomSlider = new QSlider(Qt::Horizontal, this);
+    m_zoomSlider->setRange(-139, 179); // ln(0.25)*100 .. ln(6)*100
+    m_zoomSlider->setValue(0);
+    m_zoomSlider->setFixedWidth(120);
+    m_zoomSlider->setToolTip(i18n("Zoom"));
+    connect(m_zoomSlider, &QSlider::valueChanged, this, [this](int v) { m_view->setZoom(std::exp(v / 100.0)); });
     statusBar()->addPermanentWidget(zoomOut);
-    statusBar()->addPermanentWidget(m_zoomLabel);
+    statusBar()->addPermanentWidget(m_zoomSlider);
     statusBar()->addPermanentWidget(zoomIn);
+    statusBar()->addPermanentWidget(m_zoomLabel);
 
-    const auto showZoom = [this](double zoom) { m_zoomLabel->setText(i18n("%1%", qRound(zoom * 100))); };
+    const auto showZoom = [this](double zoom) {
+        m_zoomLabel->setText(i18n("%1%", qRound(zoom * 100)));
+        const QSignalBlocker block(m_zoomSlider);
+        m_zoomSlider->setValue(qRound(std::log(zoom) * 100));
+    };
     connect(m_view, &DocumentView::zoomChanged, this, showZoom);
     showZoom(m_view->zoom());
 }
 
 bool MainWindow::load(const QString &path)
 {
+    // A lock file means the document is open elsewhere, or was left behind by a crash.
+    // LibreOffice would quietly open it read-only, so ask first.
+    bool readOnly = false;
+    if (!path.isEmpty()) {
+        if (const auto lock = documentLock(path)) {
+            QMessageBox box(QMessageBox::Question, i18n("Document Is Locked"),
+                            i18n("%1 is marked as open by %2 since %3.", QFileInfo(path).fileName(),
+                                 lock->host.isEmpty() ? lock->user : lock->user + QStringLiteral(" @ ") + lock->host,
+                                 lock->since),
+                            QMessageBox::NoButton, this);
+            box.setInformativeText(i18n("It may be open in LibreOffice or another copy of Penwright, or the lock "
+                                        "was left behind when a program closed unexpectedly."));
+            QPushButton *edit = box.addButton(i18n("Open for Editing"), QMessageBox::AcceptRole);
+            QPushButton *view = box.addButton(i18n("Open Read-Only"), QMessageBox::ActionRole);
+            box.addButton(QMessageBox::Cancel);
+            box.setDefaultButton(view);
+            box.exec();
+            if (box.clickedButton() == edit)
+                removeDocumentLock(path);
+            else if (box.clickedButton() == view)
+                readOnly = true;
+            else
+                return false;
+        }
+    }
+
     QString error;
     auto doc = LokDocument::open(path, &error);
     if (!doc) {
@@ -216,6 +428,8 @@ bool MainWindow::load(const QString &path)
     }
 
     m_view->setDocument(nullptr);
+    m_infoBox->setDocument(nullptr);
+    m_outline->setDocument(nullptr);
     m_doc = std::move(doc);
     m_view->setDocument(m_doc.get());
     connect(m_doc.get(), &LokDocument::stateChanged, this, &MainWindow::onStateChanged);
@@ -226,9 +440,18 @@ bool MainWindow::load(const QString &path)
     // Old or foreign formats (.lwp, .doc, ...) open fine but are saved as new files.
     m_path = saveFormatFor(path).isEmpty() ? QString() : QFileInfo(path).absoluteFilePath();
     m_modified = false;
-    m_pageLabel->clear();
     m_wordsLabel->clear();
+    m_stylePicker->setCurrent(QString());
+    m_fontPicker->setCurrent(QString());
+    m_sizePicker->setCurrent(QString());
+    m_pagePicker->setCurrent(QString());
+    setTableContext(false);
+    m_infoBox->setDocument(m_doc.get());
+    m_outline->setDocument(m_doc.get());
     setProperty("sourcePath", path.isEmpty() ? QString() : QFileInfo(path).absoluteFilePath());
+    setProperty("readOnly", readOnly);
+    if (readOnly)
+        m_path.clear(); // Save goes through Save As, to a new file
     updateTitle();
     m_view->setFocus();
     return true;
@@ -249,6 +472,8 @@ void MainWindow::updateTitle()
         name = QFileInfo(source).fileName();
     else
         name = i18n("Untitled");
+    if (property("readOnly").toBool())
+        name = i18n("%1 (read-only)", name);
 #ifdef HAVE_KF6
     setCaption(name, m_modified);
 #else
@@ -263,12 +488,120 @@ void MainWindow::onStateChanged(const QString &command, const QString &value)
         m_modified = value == QLatin1String("true");
         updateTitle();
     } else if (command == QLatin1String(".uno:StatePageNumber")) {
-        m_pageLabel->setText(value);
+        m_pagePicker->setCurrent(value);
     } else if (command == QLatin1String(".uno:StateWordCount")) {
         m_wordsLabel->setText(value);
-    } else if (QAction *toggle = m_unoToggles.value(command)) {
-        toggle->setChecked(value == QLatin1String("true"));
+    } else if (command == QLatin1String(".uno:StyleApply")) {
+        m_stylePicker->setCurrent(value);
+    } else if (command == QLatin1String(".uno:CharFontName")) {
+        m_fontPicker->setCurrent(value);
+    } else if (command == QLatin1String(".uno:FontHeight")) {
+        m_sizePicker->setCurrent(value == QLatin1String("0") ? QString() : value + QStringLiteral(" pt"));
     }
+
+    if (QAction *action = m_unoActions.value(command)) {
+        if (value == QLatin1String("disabled")) {
+            action->setEnabled(false);
+        } else {
+            action->setEnabled(true);
+            if (action->isCheckable() && (value == QLatin1String("true") || value == QLatin1String("false")))
+                action->setChecked(value == QLatin1String("true"));
+        }
+    }
+    // SmartIcons: the table tools appear while the cursor is in a table.
+    if (command == QLatin1String(".uno:InsertRowsAfter"))
+        setTableContext(value != QLatin1String("disabled") && !value.isEmpty());
+}
+
+void MainWindow::setTableContext(bool inTable)
+{
+    if (m_inTable == inTable && m_tableActions.first()->isVisible() == inTable)
+        return;
+    m_inTable = inTable;
+    for (QAction *a : std::as_const(m_tableActions))
+        a->setVisible(inTable);
+    if (m_infoBox)
+        m_infoBox->showTableTab(inTable);
+}
+
+void MainWindow::insertTable()
+{
+    if (!m_doc)
+        return;
+    bool ok = false;
+    const QString size = QInputDialog::getText(this, i18n("Insert Table"), i18n("Columns × rows:"),
+                                               QLineEdit::Normal, QStringLiteral("3 × 3"), &ok);
+    if (!ok)
+        return;
+    static const QRegularExpression dims(QStringLiteral("(\\d+)\\D+(\\d+)"));
+    const auto m = dims.match(size);
+    const int cols = m.hasMatch() ? qBound(1, m.captured(1).toInt(), 64) : 3;
+    const int rows = m.hasMatch() ? qBound(1, m.captured(2).toInt(), 999) : 3;
+    m_doc->uno(".uno:InsertTable", UnoArgs::build({UnoArgs::longValue(QStringLiteral("Columns"), cols),
+                                                   UnoArgs::longValue(QStringLiteral("Rows"), rows)}));
+    m_view->setFocus();
+}
+
+void MainWindow::insertImage()
+{
+    if (!m_doc)
+        return;
+    const QString path = QFileDialog::getOpenFileName(this, i18n("Insert Image"),
+                                                      QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
+                                                      i18n("Images (*.png *.jpg *.jpeg *.gif *.bmp *.svg *.webp *.tif *.tiff)"));
+    if (path.isEmpty())
+        return;
+    m_doc->uno(".uno:InsertGraphic", UnoArgs::build({UnoArgs::string(QStringLiteral("FileName"),
+                                                                     QUrl::fromLocalFile(path).toString())}));
+    m_view->setFocus();
+}
+
+void MainWindow::goToPage(int page)
+{
+    if (!m_doc)
+        return;
+    const QVector<QRect> pages = m_doc->pageRects();
+    if (page < 1 || page > pages.size())
+        return;
+    m_view->scrollToTwips(pages.at(page - 1).topLeft());
+    m_view->setFocus();
+}
+
+void MainWindow::setFocusMode(bool on)
+{
+    if (on == m_focus.active)
+        return;
+    if (on) {
+        m_focus.active = true;
+        m_focus.menuBar = menuBar()->isVisible();
+        m_focus.statusBar = statusBar()->isVisible();
+        m_focus.tabs = m_outline->tabBar()->isVisible();
+        m_focus.maximized = isMaximized();
+        m_focus.visible.clear();
+        for (QWidget *w : findChildren<QToolBar *>())
+            m_focus.visible.insert(w, w->isVisible());
+        for (QWidget *w : findChildren<QDockWidget *>())
+            m_focus.visible.insert(w, w->isVisible());
+        for (auto it = m_focus.visible.cbegin(); it != m_focus.visible.cend(); ++it)
+            it.key()->hide();
+        menuBar()->hide();
+        statusBar()->hide();
+        m_outline->tabBar()->hide();
+        showFullScreen();
+        statusBar()->showMessage(QString());
+    } else {
+        m_focus.active = false;
+        menuBar()->setVisible(m_focus.menuBar);
+        statusBar()->setVisible(m_focus.statusBar);
+        m_outline->tabBar()->setVisible(m_focus.tabs);
+        for (auto it = m_focus.visible.cbegin(); it != m_focus.visible.cend(); ++it)
+            it.key()->setVisible(it.value());
+        if (m_focus.maximized)
+            showMaximized();
+        else
+            showNormal();
+    }
+    m_view->setFocus();
 }
 
 void MainWindow::openPath(const QString &path)
