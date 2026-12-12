@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <LibreOfficeKit/LibreOfficeKit.hxx>
+
+#include <QHash>
+#include <QImage>
+#include <QObject>
+#include <QRect>
+#include <QVector>
+#include <memory>
+
+/// One open document in the LibreOffice engine.
+///
+/// Coordinates are in twips (1/1440 inch), as LibreOfficeKit uses them.
+/// Engine callbacks can arrive on LibreOffice's own thread; this class moves
+/// them to the GUI thread and turns them into Qt signals.
+class LokDocument : public QObject
+{
+    Q_OBJECT
+public:
+    /// Opens @p path (any format LibreOffice reads: .odt, .docx, .lwp, .rtf, ...).
+    /// An empty path makes a new blank text document.
+    static std::unique_ptr<LokDocument> open(const QString &path, QString *error = nullptr);
+    ~LokDocument() override;
+
+    QSize documentSize() const { return m_size; }
+    int pageCount() const;
+
+    /// Renders the document area @p twips into an image of @p pixelSize.
+    QImage render(const QSize &pixelSize, const QRect &twips) const;
+
+    void postKey(int type, int charCode, int keyCode);
+    void postMouse(int type, const QPoint &twips, int count, int buttons, int modifiers);
+    void uno(const QByteArray &command, const QByteArray &jsonArgs = {});
+
+    /// Saves to @p path. @p format is an extension LibreOffice knows ("odt", "docx", "rtf", "txt", "pdf").
+    /// With @p takeOwnership the document now lives at @p path (normal "Save As");
+    /// without it a copy is written and the document keeps its place ("Export").
+    bool saveAs(const QString &path, const QString &format, bool takeOwnership, QString *error = nullptr);
+
+    /// The current selection as @p mimeType, e.g. "text/plain;charset=utf-8" or "text/html".
+    QByteArray selection(const QByteArray &mimeType) const;
+    bool paste(const QByteArray &mimeType, const QByteArray &data);
+
+    /// Latest value LibreOffice reported for a command, e.g. state(".uno:Bold") == "true".
+    QString state(const QString &command) const { return m_states.value(command); }
+
+Q_SIGNALS:
+    /// Part of the document needs repainting. An empty rect means everything.
+    void invalidated(const QRect &twips);
+    void cursorMoved(const QRect &twips);
+    void cursorVisibilityChanged(bool visible);
+    void selectionChanged(const QVector<QRect> &twips);
+    void stateChanged(const QString &command, const QString &value);
+    void sizeChanged(const QSize &twips);
+    void hyperlinkClicked(const QString &url);
+
+private:
+    explicit LokDocument(lok::Document *doc);
+    static void callback(int type, const char *payload, void *data);
+    void handleCallback(int type, const QByteArray &payload);
+    void refreshSize();
+
+    std::unique_ptr<lok::Document> m_doc;
+    QSize m_size;
+    QHash<QString, QString> m_states;
+    bool m_bgra = true;
+};
+
+/// Parses "x, y, w, h" (or JSON with a "rectangle" key). Returns a null rect for "EMPTY" or bad input.
+QRect parseLokRect(const QByteArray &payload);
+QVector<QRect> parseLokRects(const QByteArray &payload);

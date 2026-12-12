@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "documentview.h"
+#include "lokdocument.h"
+#include "lokkeys.h"
+
+#include <LibreOfficeKit/LibreOfficeKitEnums.h>
+
+#include <QApplication>
+#include <QInputMethodEvent>
+#include <QKeyEvent>
+#include <QPainter>
+#include <QScrollBar>
+#include <QStyleHints>
+#include <QWheelEvent>
+#include <cmath>
+
+namespace
+{
+constexpr int TilePixels = 256; // device pixels per tile edge
+constexpr double MinZoom = 0.25;
+constexpr double MaxZoom = 6.0;
+constexpr int PageMargin = 16; // logical pixels of space above and below the pages
+
+quint64 tileKey(int col, int row)
+{
+    return (quint64(quint32(col)) << 32) | quint32(row);
+}
+}
+
+DocumentView::DocumentView(QWidget *parent)
+    : QAbstractScrollArea(parent)
+{
+    setFocusPolicy(Qt::StrongFocus);
+    setAttribute(Qt::WA_InputMethodEnabled);
+    viewport()->setAttribute(Qt::WA_OpaquePaintEvent);
+    viewport()->setCursor(Qt::IBeamCursor);
+    setFrameShape(QFrame::NoFrame);
+    m_tiles.setMaxCost(400);
+
+    m_blink.setInterval(qMax(200, QApplication::cursorFlashTime() / 2));
+    connect(&m_blink, &QTimer::timeout, this, [this] {
+        m_blinkOn = !m_blinkOn;
+        viewport()->update(twipsToView(m_cursor).toAlignedRect().adjusted(-2, -2, 2, 2));
+    });
+}
+
+void DocumentView::setDocument(LokDocument *document)
+{
+    if (m_doc)
+        disconnect(m_doc, nullptr, this, nullptr);
+    m_doc = document;
+    m_tiles.clear();
+    m_cursor = {};
+    m_selection.clear();
+    if (m_doc) {
+        connect(m_doc, &LokDocument::invalidated, this, &DocumentView::invalidateTwips);
+        connect(m_doc, &LokDocument::sizeChanged, this, [this] { updateScrollBars(); });
+        connect(m_doc, &LokDocument::cursorMoved, this, [this](const QRect &r) {
+            const QRect old = twipsToView(m_cursor).toAlignedRect();
+            m_cursor = r;
+            viewport()->update(old.adjusted(-2, -2, 2, 2));
+            restartBlink();
+            ensureCursorVisible();
+        });
+        connect(m_doc, &LokDocument::cursorVisibilityChanged, this, [this](bool visible) {
+            m_cursorVisible = visible;
+            viewport()->update();
+        });
+        connect(m_doc, &LokDocument::selectionChanged, this, [this](const QVector<QRect> &rects) {
+            m_selection = rects;
+            viewport()->update();
+        });
+    }
+    updateScrollBars();
+    viewport()->update();
+}
+
+double DocumentView::pixelsPerTwip() const
+{
+    return m_zoom * logicalDpiX() / 1440.0;
+}
+
+int DocumentView::documentOffsetX() const
+{
+    if (!m_doc)
+        return 0;
+    const int docWidth = int(std::ceil(m_doc->documentSize().width() * pixelsPerTwip()));
+    return qMax(0, (viewport()->width() - docWidth) / 2);
+}
+
+QRectF DocumentView::twipsToView(const QRect &twips) const
+{
+    const double s = pixelsPerTwip();
+    return QRectF(twips.x() * s - horizontalScrollBar()->value() + documentOffsetX(),
+                  twips.y() * s - verticalScrollBar()->value() + PageMargin,
+                  twips.width() * s,
+                  twips.height() * s);
+}
+
+QPoint DocumentView::viewToTwips(const QPointF &pos) const
+{
+    const double s = pixelsPerTwip();
+    return QPoint(int((pos.x() + horizontalScrollBar()->value() - documentOffsetX()) / s),
+                  int((pos.y() + verticalScrollBar()->value() - PageMargin) / s));
+}
+
+void DocumentView::updateScrollBars()
+{
+    if (!m_doc) {
+        horizontalScrollBar()->setRange(0, 0);
+        verticalScrollBar()->setRange(0, 0);
+        return;
+    }
+    const double s = pixelsPerTwip();
+    const int w = int(std::ceil(m_doc->documentSize().width() * s));
+    const int h = int(std::ceil(m_doc->documentSize().height() * s)) + 2 * PageMargin;
+    const QSize vp = viewport()->size();
+    horizontalScrollBar()->setRange(0, qMax(0, w - vp.width()));
+    horizontalScrollBar()->setPageStep(vp.width());
+    horizontalScrollBar()->setSingleStep(24);
+    verticalScrollBar()->setRange(0, qMax(0, h - vp.height()));
+    verticalScrollBar()->setPageStep(vp.height());
+    verticalScrollBar()->setSingleStep(48);
+}
+
+void DocumentView::setZoom(double zoom)
+{
+    zoom = qBound(MinZoom, zoom, MaxZoom);
+    if (qFuzzyCompare(zoom, m_zoom))
+        return;
+    // Keep the point at the top of the view in place.
+    const double fraction = verticalScrollBar()->maximum() > 0
+        ? double(verticalScrollBar()->value()) / verticalScrollBar()->maximum() : 0.0;
+    m_zoom = zoom;
+    m_tiles.clear();
+    updateScrollBars();
+    verticalScrollBar()->setValue(int(fraction * verticalScrollBar()->maximum()));
+    viewport()->update();
+    Q_EMIT zoomChanged(m_zoom);
+}
+
+void DocumentView::zoomIn()
+{
+    setZoom(m_zoom * 1.2);
+}
+
+void DocumentView::zoomOut()
+{
+    setZoom(m_zoom / 1.2);
+}
+
+void DocumentView::zoomToPageWidth()
+{
+    if (!m_doc || m_doc->documentSize().width() <= 0)
+        return;
+    const double widthAtOne = m_doc->documentSize().width() * logicalDpiX() / 1440.0;
+    setZoom((viewport()->width() - 2 * PageMargin) / widthAtOne);
+}
+
+void DocumentView::invalidateTwips(const QRect &twips)
+{
+    if (twips.isNull() || twips.width() <= 0 || twips.height() <= 0) {
+        m_tiles.clear();
+        viewport()->update();
+        return;
+    }
+    const double tileLogical = TilePixels / devicePixelRatioF();
+    const double s = pixelsPerTwip();
+    const int c0 = int(std::floor(twips.left() * s / tileLogical));
+    const int c1 = int(std::floor((twips.left() + twips.width()) * s / tileLogical));
+    const int r0 = int(std::floor(twips.top() * s / tileLogical));
+    const int r1 = int(std::floor((twips.top() + twips.height()) * s / tileLogical));
+    for (int c = c0; c <= c1; ++c)
+        for (int r = r0; r <= r1; ++r)
+            m_tiles.remove(tileKey(c, r));
+    viewport()->update(twipsToView(twips).toAlignedRect().adjusted(-1, -1, 1, 1));
+}
+
+void DocumentView::paintEvent(QPaintEvent *event)
+{
+    QPainter p(viewport());
+    const QColor desk = palette().color(QPalette::Window).darker(115);
+    p.fillRect(event->rect(), desk);
+    if (!m_doc)
+        return;
+
+    const double dpr = devicePixelRatioF();
+    const double tileLogical = TilePixels / dpr;
+    const double s = pixelsPerTwip();
+    const QSize docTwips = m_doc->documentSize();
+    const double docW = docTwips.width() * s;
+    const double docH = docTwips.height() * s;
+
+    // Visible area in document pixels.
+    const double ox = documentOffsetX() - horizontalScrollBar()->value();
+    const double oy = PageMargin - verticalScrollBar()->value();
+    const QRectF visible = QRectF(event->rect()).translated(-ox, -oy).intersected(QRectF(0, 0, docW, docH));
+    if (visible.isEmpty())
+        return;
+
+    const int c0 = int(std::floor(visible.left() / tileLogical));
+    const int c1 = int(std::floor((visible.right() - 0.001) / tileLogical));
+    const int r0 = int(std::floor(visible.top() / tileLogical));
+    const int r1 = int(std::floor((visible.bottom() - 0.001) / tileLogical));
+
+    for (int r = r0; r <= r1; ++r) {
+        for (int c = c0; c <= c1; ++c) {
+            const quint64 key = tileKey(c, r);
+            QImage *tile = m_tiles.object(key);
+            if (!tile) {
+                const int tx0 = int(std::lround(c * tileLogical / s));
+                const int ty0 = int(std::lround(r * tileLogical / s));
+                const int tx1 = int(std::lround((c + 1) * tileLogical / s));
+                const int ty1 = int(std::lround((r + 1) * tileLogical / s));
+                tile = new QImage(m_doc->render(QSize(TilePixels, TilePixels), QRect(tx0, ty0, tx1 - tx0, ty1 - ty0)));
+                tile->setDevicePixelRatio(dpr);
+                m_tiles.insert(key, tile, 1);
+            }
+            p.drawImage(QPointF(ox + c * tileLogical, oy + r * tileLogical), *tile);
+        }
+    }
+
+    // Selection, then the text cursor, both drawn by us as LibreOfficeKit expects.
+    if (!m_selection.isEmpty()) {
+        QColor sel = palette().color(QPalette::Highlight);
+        sel.setAlpha(90);
+        for (const QRect &r : std::as_const(m_selection))
+            p.fillRect(twipsToView(r), sel);
+    }
+    if (m_cursorVisible && m_blinkOn && hasFocus() && !m_cursor.isNull()) {
+        QRectF c = twipsToView(m_cursor);
+        c.setWidth(qMax(1.5, c.width()));
+        p.fillRect(c, Qt::black);
+    }
+}
+
+void DocumentView::resizeEvent(QResizeEvent *event)
+{
+    QAbstractScrollArea::resizeEvent(event);
+    updateScrollBars();
+}
+
+void DocumentView::scrollContentsBy(int, int)
+{
+    viewport()->update();
+}
+
+void DocumentView::ensureCursorVisible()
+{
+    if (m_cursor.isNull())
+        return;
+    const QRectF c = twipsToView(m_cursor);
+    const int margin = 24;
+    QScrollBar *v = verticalScrollBar();
+    if (c.top() < margin)
+        v->setValue(v->value() + int(c.top()) - margin);
+    else if (c.bottom() > viewport()->height() - margin)
+        v->setValue(v->value() + int(c.bottom()) - viewport()->height() + margin);
+    QScrollBar *h = horizontalScrollBar();
+    if (c.left() < margin)
+        h->setValue(h->value() + int(c.left()) - margin);
+    else if (c.right() > viewport()->width() - margin)
+        h->setValue(h->value() + int(c.right()) - viewport()->width() + margin);
+}
+
+void DocumentView::restartBlink()
+{
+    m_blinkOn = true;
+    if (hasFocus())
+        m_blink.start();
+}
+
+void DocumentView::sendKey(QKeyEvent *event, bool press)
+{
+    if (!m_doc)
+        return;
+    const int type = press ? LOK_KEYEVENT_KEYINPUT : LOK_KEYEVENT_KEYUP;
+    const Qt::KeyboardModifiers mods = event->modifiers();
+    const QString text = event->text();
+    const bool shortcutMods = mods & (Qt::ControlModifier | Qt::AltModifier);
+
+    // Ordinary typing: send the characters themselves.
+    if (!shortcutMods && !text.isEmpty() && text.at(0).unicode() >= 0x20 && text.at(0).unicode() != 0x7f) {
+        for (const QChar ch : text)
+            m_doc->postKey(type, ch.unicode(), 0);
+        return;
+    }
+    // Editing keys, arrows, and shortcuts that no menu action took.
+    const int code = LokKeys::keyCode(event->key());
+    if (code)
+        m_doc->postKey(type, 0, code | LokKeys::modifiers(mods));
+}
+
+void DocumentView::keyPressEvent(QKeyEvent *event)
+{
+    sendKey(event, true);
+    restartBlink();
+    event->accept();
+}
+
+void DocumentView::keyReleaseEvent(QKeyEvent *event)
+{
+    if (!event->isAutoRepeat())
+        sendKey(event, false);
+    event->accept();
+}
+
+void DocumentView::inputMethodEvent(QInputMethodEvent *event)
+{
+    // Dead keys and input methods deliver finished text here.
+    if (m_doc) {
+        for (const QChar ch : event->commitString()) {
+            m_doc->postKey(LOK_KEYEVENT_KEYINPUT, ch.unicode(), 0);
+            m_doc->postKey(LOK_KEYEVENT_KEYUP, ch.unicode(), 0);
+        }
+    }
+    event->accept();
+}
+
+QVariant DocumentView::inputMethodQuery(Qt::InputMethodQuery query) const
+{
+    if (query == Qt::ImCursorRectangle)
+        return twipsToView(m_cursor).toAlignedRect();
+    if (query == Qt::ImEnabled)
+        return true;
+    return QAbstractScrollArea::inputMethodQuery(query);
+}
+
+void DocumentView::sendMouse(int type, QMouseEvent *event, int count)
+{
+    if (!m_doc)
+        return;
+    // A release reports no buttons held, but LibreOffice wants to know which one went up.
+    const Qt::MouseButtons buttons = type == LOK_MOUSEEVENT_MOUSEBUTTONUP ? event->button() : event->buttons();
+    m_doc->postMouse(type, viewToTwips(event->position()), count, LokKeys::mouseButtons(buttons),
+                     LokKeys::modifiers(event->modifiers()));
+}
+
+void DocumentView::mousePressEvent(QMouseEvent *event)
+{
+    setFocus(Qt::MouseFocusReason);
+    // A third quick click selects the paragraph.
+    m_clickCount = (m_clickCount == 2 && m_lastRelease.isValid()
+                    && m_lastRelease.elapsed() < QApplication::doubleClickInterval()) ? 3 : 1;
+    sendMouse(LOK_MOUSEEVENT_MOUSEBUTTONDOWN, event, m_clickCount);
+}
+
+void DocumentView::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    m_clickCount = 2;
+    sendMouse(LOK_MOUSEEVENT_MOUSEBUTTONDOWN, event, 2);
+}
+
+void DocumentView::mouseReleaseEvent(QMouseEvent *event)
+{
+    sendMouse(LOK_MOUSEEVENT_MOUSEBUTTONUP, event, m_clickCount);
+    m_lastRelease.start();
+    if (m_clickCount == 3)
+        m_clickCount = 1;
+}
+
+void DocumentView::mouseMoveEvent(QMouseEvent *event)
+{
+    if (event->buttons() != Qt::NoButton)
+        sendMouse(LOK_MOUSEEVENT_MOUSEMOVE, event, 1);
+}
+
+void DocumentView::wheelEvent(QWheelEvent *event)
+{
+    if (event->modifiers() & Qt::ControlModifier) {
+        const int steps = event->angleDelta().y() / 120;
+        if (steps)
+            setZoom(m_zoom * std::pow(1.1, steps));
+        event->accept();
+        return;
+    }
+    QAbstractScrollArea::wheelEvent(event);
+}
+
+void DocumentView::focusInEvent(QFocusEvent *event)
+{
+    QAbstractScrollArea::focusInEvent(event);
+    restartBlink();
+    viewport()->update();
+}
+
+void DocumentView::focusOutEvent(QFocusEvent *event)
+{
+    QAbstractScrollArea::focusOutEvent(event);
+    m_blink.stop();
+    viewport()->update();
+}
+
+bool DocumentView::focusNextPrevChild(bool)
+{
+    return false; // Tab belongs to the document.
+}

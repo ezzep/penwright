@@ -1,0 +1,7 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+  <!-- KXmlGui looks for ui files under :/kxmlgui5/<component>/ -->
+  <qresource prefix="/kxmlgui5/penwright">
+    <file>penwrightui.rc</file>
+  </qresource>
+</RCC>

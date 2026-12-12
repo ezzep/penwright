@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "i18n.h"
+#include "lokengine.h"
+#include "mainwindow.h"
+
+#include <QApplication>
+#include <QCommandLineParser>
+#include <QIcon>
+#include <QMessageBox>
+#include <cstdio>
+#include <cstdlib>
+
+#ifdef HAVE_KF6
+#include <KAboutData>
+#endif
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("accessories-text-editor")));
+
+#ifdef HAVE_KF6
+    KLocalizedString::setApplicationDomain("penwright");
+    KAboutData about(QStringLiteral("penwright"), i18n("Penwright"), QStringLiteral(PENWRIGHT_VERSION),
+                     i18n("A word processor with a classic layout, built on the LibreOffice engine"),
+                     KAboutLicense::GPL_V3);
+    about.setDesktopFileName(QStringLiteral("penwright"));
+    KAboutData::setApplicationData(about);
+#else
+    app.setApplicationName(QStringLiteral("penwright"));
+    app.setApplicationDisplayName(QStringLiteral("Penwright"));
+    app.setApplicationVersion(QStringLiteral(PENWRIGHT_VERSION));
+    app.setDesktopFileName(QStringLiteral("penwright"));
+#endif
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(i18n("Penwright word processor"));
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addPositionalArgument(QStringLiteral("files"), i18n("Documents to open (.odt, .docx, .lwp, ...)"),
+                                 QStringLiteral("[files...]"));
+#ifdef HAVE_KF6
+    about.setupCommandLine(&parser);
+    parser.process(app);
+    about.processCommandLine(&parser);
+#else
+    parser.process(app);
+#endif
+
+    QString error;
+    if (!LokEngine::instance().start(&error)) {
+        QMessageBox::critical(nullptr, i18n("Penwright"), error);
+        return 1;
+    }
+
+    QStringList files = parser.positionalArguments();
+    if (files.isEmpty())
+        files << QString();
+    int opened = 0;
+    for (const QString &file : std::as_const(files)) {
+        auto *window = new MainWindow;
+        if (window->load(file)) {
+            window->show();
+            ++opened;
+        } else {
+            delete window;
+        }
+    }
+    if (!opened) {
+        auto *window = new MainWindow;
+        if (!window->load(QString()))
+            return 1;
+        window->show();
+    }
+
+    const int rc = app.exec();
+    // Close documents, stop LibreOffice, then leave without running LibreOffice's
+    // static destructors, which crash once the engine is down.
+    QApplication::closeAllWindows();
+    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    LokEngine::instance().shutdown();
+    fflush(nullptr);
+    std::_Exit(rc);
+}

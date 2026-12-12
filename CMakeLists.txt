@@ -1,0 +1,86 @@
+cmake_minimum_required(VERSION 3.21)
+project(penwright VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+
+option(WITH_KF6 "Use KDE Frameworks 6 (configurable toolbars and shortcuts, KDE integration)" ON)
+option(BUILD_TESTING "Build the engine smoke test" ON)
+set(LIBREOFFICE_PROGRAM_DIR "/usr/lib/libreoffice/program" CACHE PATH
+    "Directory holding the LibreOffice program files (libmergedlo.so)")
+
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets)
+
+set(HAVE_KF6 OFF)
+if(WITH_KF6)
+    find_package(ECM 6.0 NO_MODULE)
+    if(ECM_FOUND)
+        list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
+        include(KDEInstallDirs)
+        find_package(KF6 6.0 COMPONENTS CoreAddons I18n XmlGui ConfigWidgets)
+        if(KF6CoreAddons_FOUND AND KF6I18n_FOUND AND KF6XmlGui_FOUND AND KF6ConfigWidgets_FOUND)
+            set(HAVE_KF6 ON)
+        endif()
+    endif()
+    if(NOT HAVE_KF6)
+        message(WARNING "KDE Frameworks 6 not found: building the plain Qt 6 interface. "
+                        "Install extra-cmake-modules, kxmlgui, ki18n, kcoreaddons and kconfigwidgets for the KDE build.")
+    endif()
+endif()
+if(NOT HAVE_KF6)
+    include(GNUInstallDirs)
+    set(KDE_INSTALL_BINDIR ${CMAKE_INSTALL_BINDIR})
+    set(KDE_INSTALL_APPDIR ${CMAKE_INSTALL_DATADIR}/applications)
+    set(KDE_INSTALL_METAINFODIR ${CMAKE_INSTALL_DATADIR}/metainfo)
+endif()
+message(STATUS "KDE Frameworks 6 interface: ${HAVE_KF6}")
+
+# LibreOfficeKit is header-only on our side: the engine is loaded at run time with dlopen().
+# Arch ships the headers in libreoffice-fresh-sdk; some layouts use /usr/include/libreoffice.
+find_path(LOK_INCLUDE_DIR LibreOfficeKit/LibreOfficeKit.hxx
+          PATH_SUFFIXES libreoffice
+          HINTS /usr/include /usr/lib/libreoffice/sdk/include /opt/libreoffice/sdk/include)
+if(NOT LOK_INCLUDE_DIR)
+    message(FATAL_ERROR "LibreOfficeKit headers not found. Install them (Arch: libreoffice-fresh-sdk, "
+                        "Debian/Ubuntu: libreofficekit-dev) or set LOK_INCLUDE_DIR.")
+endif()
+
+add_library(penwright_engine STATIC
+    src/lokengine.cpp
+    src/lokdocument.cpp
+    src/lokkeys.cpp
+)
+target_include_directories(penwright_engine PUBLIC ${LOK_INCLUDE_DIR} src)
+target_compile_definitions(penwright_engine PUBLIC
+    LOK_USE_UNSTABLE_API
+    PENWRIGHT_LO_PROGRAM_DIR="${LIBREOFFICE_PROGRAM_DIR}"
+    PENWRIGHT_VERSION="${PROJECT_VERSION}")
+target_link_libraries(penwright_engine PUBLIC Qt6::Core Qt6::Gui ${CMAKE_DL_LIBS})
+
+add_executable(penwright
+    src/main.cpp
+    src/mainwindow.cpp
+    src/documentview.cpp
+    src/actionlayout.cpp
+    src/penwright.qrc
+)
+target_link_libraries(penwright PRIVATE penwright_engine Qt6::Widgets)
+if(HAVE_KF6)
+    target_compile_definitions(penwright PRIVATE HAVE_KF6=1)
+    target_link_libraries(penwright PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
+endif()
+
+install(TARGETS penwright DESTINATION ${KDE_INSTALL_BINDIR})
+install(FILES data/penwright.desktop DESTINATION ${KDE_INSTALL_APPDIR})
+install(FILES data/penwright.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
+
+if(BUILD_TESTING)
+    enable_testing()
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_executable(engine_smoke tests/engine_smoke.cpp)
+    target_link_libraries(engine_smoke PRIVATE penwright_engine Qt6::Test)
+    add_test(NAME engine_smoke COMMAND engine_smoke)
+    set_tests_properties(engine_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+endif()
