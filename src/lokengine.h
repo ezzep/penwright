@@ -33,6 +33,9 @@ public:
 
     /// Penwright's private LibreOffice profile folder.
     static QString profileDir();
+    /// Uses another profile folder (call before start()). The batch converter runs in its own
+    /// process with a throwaway profile, so it never fights the open app over the profile lock.
+    static void setProfileDir(const QString &dir);
 
     /// The LibreOffice program directory in use (PENWRIGHT_LO_PATH overrides it).
     static QString programDir();

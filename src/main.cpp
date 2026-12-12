@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "convertcli.h"
 #include "i18n.h"
 #include "lokengine.h"
 #include "languagetoolserver.h"
@@ -20,6 +21,16 @@
 
 int main(int argc, char **argv)
 {
+    // "penwright --convert ...": convert files without a window (works without a display too).
+    if (ConvertCli::wanted(argc, argv)) {
+        QCoreApplication app(argc, argv);
+        app.setApplicationName(QStringLiteral("penwright"));
+        app.setApplicationVersion(QStringLiteral(PENWRIGHT_VERSION));
+        const int rc = ConvertCli::run(app.arguments());
+        fflush(nullptr);
+        std::_Exit(rc);
+    }
+
     QApplication app(argc, argv);
     // Outside Plasma there may be no icon theme set; prefer Breeze when it's installed.
     bool haveBreeze = false;
@@ -53,6 +64,12 @@ int main(int argc, char **argv)
     parser.setApplicationDescription(i18n("Penwright word processor"));
     parser.addHelpOption();
     parser.addVersionOption();
+    parser.addOption({QStringLiteral("convert"),
+                      i18n("Convert old documents (.lwp) to a modern format without opening a window. "
+                           "See penwright --convert --help.")});
+    QCommandLineOption convertDialog(QStringLiteral("convert-dialog"),
+                                     i18n("Open the Convert Word Pro Files window with the given files and folders."));
+    parser.addOption(convertDialog);
     parser.addPositionalArgument(QStringLiteral("files"), i18n("Documents to open (.odt, .docx, .lwp, ...)"),
                                  QStringLiteral("[files...]"));
 #ifdef HAVE_KF6
@@ -79,7 +96,10 @@ int main(int argc, char **argv)
     }
 
     QStringList files = parser.positionalArguments();
-    if (files.isEmpty())
+    if (parser.isSet(convertDialog)) {
+        MainWindow::showConvertDialog(files);
+        files.clear();
+    } else if (files.isEmpty())
         files << QString();
     int opened = 0;
     for (const QString &file : std::as_const(files)) {
@@ -91,7 +111,7 @@ int main(int argc, char **argv)
             delete window;
         }
     }
-    if (!opened) {
+    if (!opened && !parser.isSet(convertDialog)) {
         auto *window = new MainWindow;
         if (!window->load(QString()))
             return 1;

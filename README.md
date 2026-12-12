@@ -12,6 +12,31 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
+Batch conversion of old Word Pro files (0.5.0):
+
+- **File > Convert Word Pro Files…** converts a whole archive of `.lwp` documents in one go.
+  Add folders (or drop them on the window) and Penwright finds every Word Pro file inside,
+  in subfolders too. Choose OpenDocument (`.odt`, the default), Word (`.docx`), PDF or RTF,
+  and put the results next to the originals or in one folder that copies the subfolder layout.
+- Originals are never changed. Files already converted are skipped, so a big batch can be
+  stopped and picked up later. Each result keeps its original's date, so a file manager still
+  sorts them by when they were written.
+- Damaged files, and files that only have a `.lwp` name, are reported instead of being turned
+  into garbage. The conversion runs in a separate process, so a file that crashes or hangs
+  LibreOffice is marked failed and the rest carry on, and open documents are never at risk.
+- A results list shows what happened to every file (double-click one to open it), and
+  **Save Report** writes it as a CSV spreadsheet.
+- In Dolphin, right-click a folder or `.lwp` file > **Convert Word Pro Files…**.
+- From a terminal, without opening a window:
+
+  ```sh
+  penwright --convert ~/Documents/WordPro                     # .odt next to each file
+  penwright --convert --to docx -o ~/Converted ~/Documents/WordPro --report report.csv
+  penwright --convert --dry-run ~/Documents/WordPro           # just list what it would do
+  ```
+
+  See `penwright --convert --help` for every option.
+
 Milestone 4, polish and release:
 
 - **Themes** under View > Theme. *Classic Yellow* is the default: a warm olive-and-silver
@@ -60,7 +85,7 @@ From milestone 1: open `.odt`, `.docx`, `.doc`, `.rtf`, `.txt` and `.lwp`; save 
 `.docx`, `.rtf` and `.txt`; export PDF; copy and paste with other apps; configurable toolbars
 and shortcuts in the KDE build.
 
-Next: batch `.lwp` conversion and a Logos library side panel.
+Next: a Logos library side panel.
 
 ## Install on CachyOS or Arch Linux
 
@@ -117,6 +142,10 @@ runs fine while LibreOffice itself is open.
 | `src/theme.*` | The Classic Yellow, Blue, Dark and System Colors themes |
 | `src/shortcutsdialog.*` | Shortcut editor for the plain Qt build |
 | `src/profileconfig.*` | Reads and merges settings in the engine's profile (registrymodifications.xcu) |
+| `src/batchconvert.*` | Finds old documents in folders and converts one file with the engine |
+| `src/convertcli.*` | `penwright --convert`: command-line batch conversion |
+| `src/convertrunner.*` | Runs a batch in a child process and recovers from crashes and hangs |
+| `src/convertdialog.*` | File > Convert Word Pro Files |
 | `src/mainwindow.*` | Window, actions, status bar, focus mode, open and save |
 | `src/penwrightui.rc` | Menus and toolbar, shared by the KDE and plain Qt builds |
 | `tests/engine_smoke.cpp` | Opens, types, formats, renders, saves and reopens documents |

@@ -37,6 +37,11 @@ public:
     /// True for an untouched new document, which "Open" may replace.
     bool isPristine() const;
 
+    /// Opens @p path in an untouched window if there is one, otherwise in a new window.
+    static void openInWindow(const QString &path);
+    /// Shows the batch converter (one for the whole app), with @p paths added to its list.
+    static void showConvertDialog(const QStringList &paths = {});
+
 public Q_SLOTS:
     void newDocument();
     void openDocument();

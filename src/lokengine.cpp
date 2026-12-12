@@ -37,8 +37,24 @@ QString LokEngine::programDir()
     return candidates.first();
 }
 
+namespace
+{
+QString &profileOverride()
+{
+    static QString dir;
+    return dir;
+}
+}
+
+void LokEngine::setProfileDir(const QString &dir)
+{
+    profileOverride() = dir;
+}
+
 QString LokEngine::profileDir()
 {
+    if (!profileOverride().isEmpty())
+        return profileOverride();
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/lo-profile");
 }
 

@@ -1,0 +1,10 @@
+[Desktop Entry]
+# Dolphin right-click menu: "Convert Word Pro Files…" on .lwp files and folders.
+Type=Service
+MimeType=application/vnd.lotus-wordpro;inode/directory;
+Actions=convertWordPro;
+
+[Desktop Action convertWordPro]
+Name=Convert Word Pro Files…
+Icon=penwright
+Exec=penwright --convert-dialog %F
