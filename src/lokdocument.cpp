@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMetaObject>
@@ -111,7 +112,7 @@ std::unique_ptr<LokDocument> LokDocument::open(const QString &path, QString *err
 LokDocument::LokDocument(lok::Document *doc)
     : m_doc(doc)
 {
-    m_doc->initializeForRendering("{}");
+    m_doc->initializeForRendering(R"({".uno:SpellOnline":{"type":"boolean","value":"true"}})");
     m_viewId = m_doc->getView();
     m_bgra = m_doc->getTileMode() == LOK_TILEMODE_BGRA;
     m_doc->registerCallback(&LokDocument::callback, this);
@@ -161,6 +162,15 @@ void LokDocument::postMouse(int type, const QPoint &twips, int count, int button
 {
     activate();
     m_doc->postMouseEvent(type, twips.x(), twips.y(), count, buttons, modifiers);
+}
+
+void LokDocument::setVisibleArea(const QRect &twips)
+{
+    if (twips.isEmpty() || twips == m_visibleArea)
+        return;
+    m_visibleArea = twips;
+    activate();
+    m_doc->setClientVisibleArea(twips.x(), twips.y(), twips.width(), twips.height());
 }
 
 void LokDocument::activate() const
@@ -258,7 +268,7 @@ void LokDocument::callback(int type, const char *payload, void *data)
     const QByteArray copy(payload ? payload : "");
     static const bool debug = qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_CALLBACKS");
     if (debug && type != LOK_CALLBACK_INVALIDATE_TILES)
-        qDebug("lok callback %d: %s", type, copy.left(200).constData());
+        qDebug("lok callback %d: %s", type, copy.left(type == LOK_CALLBACK_CONTEXT_MENU ? 20000 : 200).constData());
     // LibreOffice may call us from its own thread; hop to ours.
     QMetaObject::invokeMethod(self, [self, type, copy] { self->handleCallback(type, copy); }, Qt::QueuedConnection);
 }
@@ -311,6 +321,13 @@ void LokDocument::handleCallback(int type, const QByteArray &payload)
     case LOK_CALLBACK_HYPERLINK_CLICKED:
         Q_EMIT hyperlinkClicked(QString::fromUtf8(payload));
         break;
+    case LOK_CALLBACK_CONTEXT_MENU: {
+        const QJsonObject obj = QJsonDocument::fromJson(payload).object();
+        const QJsonArray menu = obj.value(QStringLiteral("menu")).toArray();
+        if (!menu.isEmpty())
+            Q_EMIT contextMenuRequested(menu);
+        break;
+    }
     case LOK_CALLBACK_CONTEXT_CHANGED: {
         const QJsonObject obj = QJsonDocument::fromJson(payload).object();
         Q_EMIT contextChanged(obj.value(QStringLiteral("context")).toString());

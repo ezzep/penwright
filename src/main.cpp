@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "i18n.h"
 #include "lokengine.h"
+#include "languagetoolserver.h"
 #include "mainwindow.h"
+#include "writingtools.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -60,6 +62,11 @@ int main(int argc, char **argv)
     parser.process(app);
 #endif
 
+    // Start LanguageTool early: it takes a few seconds to load, and LibreOffice asks it
+    // about each paragraph as soon as a document is open.
+    const WritingTools::Settings writing = WritingTools::loadSettings();
+    LanguageToolServer::instance().ensureRunning(writing.grammar, QUrl(writing.languageToolUrl));
+
     QString error;
     if (!LokEngine::instance().start(&error)) {
         QMessageBox::critical(nullptr, i18n("Penwright"), error);
@@ -92,6 +99,7 @@ int main(int argc, char **argv)
     QApplication::closeAllWindows();
     QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     LokEngine::instance().shutdown();
+    LanguageToolServer::instance().stop();
     fflush(nullptr);
     std::_Exit(rc);
 }

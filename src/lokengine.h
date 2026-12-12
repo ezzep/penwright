@@ -3,6 +3,8 @@
 
 #include <LibreOfficeKit/LibreOfficeKit.hxx>
 
+#include "writingtools.h"
+
 #include <QString>
 #include <memory>
 
@@ -18,6 +20,13 @@ public:
     bool isStarted() const { return m_office != nullptr; }
     lok::Office *office() const { return m_office.get(); }
 
+    /// Spelling and grammar settings to write into the profile at start().
+    /// Defaults to WritingTools::loadSettings(); call before start() to override.
+    void setWritingSettings(const WritingTools::Settings &settings);
+    WritingTools::Settings writingSettings() const { return m_writing; }
+    /// Penwright's private LibreOffice profile folder.
+    static QString profileDir();
+
     /// The LibreOffice program directory in use (PENWRIGHT_LO_PATH overrides it).
     static QString programDir();
     /// LibreOffice version string, e.g. "24.2.7.2".
@@ -29,5 +38,7 @@ public:
 private:
     LokEngine() = default;
     std::unique_ptr<lok::Office> m_office;
+    WritingTools::Settings m_writing;
+    bool m_writingSet = false;
     QString m_lastError;
 };

@@ -36,16 +36,35 @@ QString LokEngine::programDir()
     return candidates.first();
 }
 
+QString LokEngine::profileDir()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/lo-profile");
+}
+
+void LokEngine::setWritingSettings(const WritingTools::Settings &settings)
+{
+    m_writing = settings;
+    m_writingSet = true;
+}
+
 bool LokEngine::start(QString *error)
 {
     if (m_office)
         return true;
 
     // A private LibreOffice profile, so we never fight a running LibreOffice over its lock file.
-    const QString profileDir =
-        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/lo-profile");
-    QDir().mkpath(profileDir);
-    const QByteArray profileUrl = QUrl::fromLocalFile(profileDir).toEncoded();
+    const QString profile = profileDir();
+    QDir().mkpath(profile);
+    const QByteArray profileUrl = QUrl::fromLocalFile(profile).toEncoded();
+
+    // LibreOfficeKit switches spell checking off unless told which languages to load.
+    if (!qEnvironmentVariableIsSet("LOK_ALLOWLIST_LANGUAGES"))
+        qputenv("LOK_ALLOWLIST_LANGUAGES", "en_US");
+    if (!m_writingSet)
+        m_writing = WritingTools::loadSettings();
+    QString prepError;
+    if (!WritingTools::prepareProfile(profile, m_writing, &prepError))
+        qWarning("%s", qPrintable(prepError));
 
     const QByteArray dir = QFile::encodeName(programDir());
     lok::Office *office = lok::lok_cpp_init(dir.constData(), profileUrl.constData());

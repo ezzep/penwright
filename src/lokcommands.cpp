@@ -9,6 +9,8 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTextDocumentFragment>
+#include <QTimer>
+#include <memory>
 
 namespace LokCommands
 {
@@ -182,5 +184,103 @@ void jumpToParagraph(LokDocument *doc, const QString &text, int occurrence)
         doc->uno(".uno:ExecuteSearch", search);
     // Leave the cursor at the start of the heading rather than with it selected.
     doc->uno(".uno:GoToStartOfLine");
+}
+}
+
+namespace LokCommands
+{
+namespace
+{
+bool opensDialog(const QJsonObject &item)
+{
+    const QString text = item.value(QStringLiteral("text")).toString().trimmed();
+    if (text.endsWith(QStringLiteral("...")) || text.endsWith(QChar(0x2026)))
+        return true;
+    // Commands that need LibreOffice's own windows or comment sidebar.
+    static const QStringList unsupported = {
+        QStringLiteral(".uno:ContentControlProperties"), QStringLiteral(".uno:InsertAnnotation"),
+        QStringLiteral(".uno:OpenLocalURL"),             QStringLiteral(".uno:SpellingAndGrammarDialog"),
+        QStringLiteral(".uno:ThesaurusDialog"),          QStringLiteral(".uno:EditStyle"),
+    };
+    const QString command = item.value(QStringLiteral("command")).toString();
+    const QString base = command.section(QLatin1Char('?'), 0, 0);
+    return unsupported.contains(base) || base.endsWith(QStringLiteral("Dialog"));
+}
+}
+
+QJsonArray cleanContextMenu(const QJsonArray &menu)
+{
+    QJsonArray out;
+    for (const QJsonValue &v : menu) {
+        QJsonObject item = v.toObject();
+        const QString type = item.value(QStringLiteral("type")).toString();
+        if (type == QLatin1String("separator")) {
+            // Never two in a row, never first.
+            if (!out.isEmpty() && out.last().toObject().value(QStringLiteral("type")).toString() != QLatin1String("separator"))
+                out.append(item);
+            continue;
+        }
+        // The grammar menu opens with the checker's explanation, as an item that does nothing.
+        if (item.value(QStringLiteral("command")).toString() == QLatin1String(".uno:None")) {
+            item.insert(QStringLiteral("type"), QStringLiteral("info"));
+            item.remove(QStringLiteral("command"));
+            out.append(item);
+            continue;
+        }
+        if (item.value(QStringLiteral("enabled")).toString() == QLatin1String("false") || opensDialog(item))
+            continue;
+        item.insert(QStringLiteral("text"), item.value(QStringLiteral("text")).toString().remove(QLatin1Char('~')));
+        if (type == QLatin1String("menu")) {
+            const QJsonArray sub = cleanContextMenu(item.value(QStringLiteral("menu")).toArray());
+            if (sub.isEmpty())
+                continue;
+            item.insert(QStringLiteral("menu"), sub);
+        }
+        out.append(item);
+    }
+    while (!out.isEmpty() && out.last().toObject().value(QStringLiteral("type")).toString() == QLatin1String("separator"))
+        out.removeLast();
+    return out;
+}
+
+bool isSpellingMenu(const QJsonArray &menu)
+{
+    for (const QJsonValue &v : menu) {
+        const QString command = v.toObject().value(QStringLiteral("command")).toString();
+        if (command.startsWith(QStringLiteral(".uno:SpellCheckIgnoreAll")) && command.contains(QStringLiteral("Spelling")))
+            return true;
+    }
+    return false;
+}
+
+void wordAtCursor(LokDocument *doc, const std::function<void(const QString &)> &done)
+{
+    if (!doc) {
+        done(QString());
+        return;
+    }
+    doc->uno(".uno:SelectWord");
+    // Poll the selection until the command has run (it is queued on the engine's thread).
+    auto tries = std::make_shared<int>(0);
+    auto poll = std::make_shared<std::function<void()>>();
+    *poll = [doc, done, tries, poll] {
+        const QString word = QString::fromUtf8(doc->selection("text/plain;charset=utf-8")).trimmed();
+        if (!word.isEmpty() || ++*tries > 40) {
+            done(word);
+            *poll = nullptr; // break the cycle
+            return;
+        }
+        QTimer::singleShot(25, doc, *poll);
+    };
+    QTimer::singleShot(25, doc, *poll);
+}
+
+void replaceWordAtCursor(LokDocument *doc, const QString &replacement)
+{
+    if (!doc || replacement.isEmpty())
+        return;
+    // The thesaurus command replaces the word around the cursor, like Synonyms in the context menu.
+    doc->uno(".uno:ThesaurusFromContext",
+             UnoArgs::build({UnoArgs::string(QStringLiteral("WordReplace"), replacement)}));
 }
 }

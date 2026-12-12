@@ -20,6 +20,7 @@ class InfoBox;
 class LokDocument;
 class PickerButton;
 class QAction;
+class QJsonArray;
 class QDockWidget;
 class QLabel;
 class QSlider;
@@ -70,6 +71,11 @@ private:
     void setTableContext(bool inTable);
     void setFocusMode(bool on);
     void goToPage(int page);
+    void showContextMenu(const QJsonArray &menu);
+    void addWordToDictionary();
+    void showThesaurus();
+    void showWritingToolsSettings();
+    void updateGrammarStatus();
 
     std::unique_ptr<LokDocument> m_doc;
     DocumentView *m_view = nullptr;
@@ -87,6 +93,7 @@ private:
     PickerButton *m_sizePicker = nullptr;
     PickerButton *m_pagePicker = nullptr;
     QLabel *m_wordsLabel = nullptr;
+    QLabel *m_grammarLabel = nullptr;
     QLabel *m_zoomLabel = nullptr;
     QSlider *m_zoomSlider = nullptr;
     bool m_inTable = false;

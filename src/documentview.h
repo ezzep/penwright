@@ -31,6 +31,9 @@ public:
     /// The next time the cursor moves, scroll it near the top of the view (after a jump).
     void bringNextCursorToTop() { m_cursorToTop = true; }
 
+    /// Where the last right-click landed, in viewport pixels (for placing the context menu).
+    QPoint lastContextPos() const { return m_lastContextPos; }
+
 Q_SIGNALS:
     void zoomChanged(double zoom);
 
@@ -58,6 +61,8 @@ private:
     QRectF twipsToView(const QRect &twips) const;
     QPoint viewToTwips(const QPointF &pos) const;
     void updateScrollBars();
+    /// Tells the engine what is on screen; Writer spell-checks the visible part first.
+    void updateVisibleArea();
     void invalidateTwips(const QRect &twips);
     void ensureCursorVisible();
     void sendKey(QKeyEvent *event, bool press);
@@ -75,4 +80,5 @@ private:
     int m_clickCount = 1;
     bool m_cursorToTop = false;
     QElapsedTimer m_lastRelease;
+    QPoint m_lastContextPos;
 };

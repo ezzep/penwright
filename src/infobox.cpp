@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "infobox.h"
+#include "thesauruspanel.h"
 #include "i18n.h"
 #include "lokcommands.h"
 #include "lokdocument.h"
@@ -85,10 +86,13 @@ InfoBox::InfoBox(const QHash<QString, QAction *> &actions, QWidget *parent)
     m_tabs->addTab(buildTextTab(), i18n("Text"));
     m_tabs->addTab(buildParagraphTab(), i18n("Paragraph"));
     m_tabs->addTab(buildPageTab(), i18n("Page"));
+    m_thesaurus = new ThesaurusPanel(this);
+    m_tabs->addTab(m_thesaurus, i18n("Thesaurus"));
     m_tableTab = buildTableTab();
     m_tabs->setTabToolTip(0, i18n("Font, size, attributes and color"));
     m_tabs->setTabToolTip(1, i18n("Style, alignment, spacing, indents and lists"));
     m_tabs->setTabToolTip(2, i18n("Paper size, orientation and margins"));
+    m_tabs->setTabToolTip(3, i18n("Synonyms for the word at the cursor"));
     setEnabled(false);
 }
 
@@ -352,11 +356,18 @@ void InfoBox::showTableTab(bool show)
     }
 }
 
+void InfoBox::showThesaurus()
+{
+    m_tabs->setCurrentWidget(m_thesaurus);
+    m_thesaurus->lookUpCursorWord();
+}
+
 void InfoBox::setDocument(LokDocument *doc)
 {
     if (m_doc)
         disconnect(m_doc, nullptr, this, nullptr);
     m_doc = doc;
+    m_thesaurus->setDocument(doc);
     setEnabled(doc != nullptr);
     showTableTab(false);
     if (!doc)
