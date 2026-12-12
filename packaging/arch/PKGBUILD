@@ -2,16 +2,18 @@
 # Builds Penwright from this source checkout. From this folder run:
 #   makepkg -si
 pkgname=penwright
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Word processor with a classic layout: KDE interface on the LibreOffice engine"
 arch=('x86_64')
 license=('GPL-3.0-or-later')
 # The engine is the system LibreOffice. libreoffice-still works too: swap it in below.
-depends=('qt6-base' 'qt6-svg' 'kxmlgui' 'ki18n' 'kcoreaddons' 'kconfigwidgets' 'breeze-icons' 'libreoffice-fresh')
+# Spelling uses the dictionary bundled with Penwright (SCOWL 2026.02.25, large).
+# mythes-en is the thesaurus; languagetool is the local grammar checker Penwright starts.
+depends=('qt6-base' 'qt6-svg' 'kxmlgui' 'ki18n' 'kcoreaddons' 'kconfigwidgets' 'breeze-icons' 'libreoffice-fresh'
+         'mythes-en' 'languagetool')
 # libreoffice-fresh-sdk provides the LibreOfficeKit headers (build time only).
 makedepends=('cmake' 'extra-cmake-modules' 'libreoffice-fresh-sdk')
-optdepends=('hunspell-en_us: American English spell checking')
 source=()
 sha256sums=()
 

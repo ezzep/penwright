@@ -2,10 +2,12 @@
 #pragma once
 
 #include <QColor>
+#include <QJsonArray>
 #include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QVector>
+#include <functional>
 
 class LokDocument;
 
@@ -50,6 +52,20 @@ QVector<Heading> headings(LokDocument *doc);
 void jumpToParagraph(LokDocument *doc, const QString &text, int occurrence = 0);
 /// ICU regular expression matching exactly @p text.
 QString exactParagraphPattern(const QString &text);
+
+// Context menus and writing tools
+/// The engine's context menu with what Penwright can't do taken out: disabled items,
+/// items that open LibreOffice dialogs (there are none in Penwright), and the separators
+/// and submenus left empty by that. Mnemonic tildes are removed from the text. The grammar
+/// checker's explanation comes back as an item of type "info" with no command.
+QJsonArray cleanContextMenu(const QJsonArray &menu);
+/// True for the menu LibreOffice shows on a misspelled word.
+bool isSpellingMenu(const QJsonArray &menu);
+/// Selects the word at the cursor and reports it to @p done (empty if there is none).
+/// The engine runs commands asynchronously, so the answer arrives later.
+void wordAtCursor(LokDocument *doc, const std::function<void(const QString &)> &done);
+/// Replaces the word at the cursor with @p replacement.
+void replaceWordAtCursor(LokDocument *doc, const QString &replacement);
 
 constexpr int TwipsPerMm100Num = 1440; // twips = mm100 * 1440 / 2540
 constexpr int TwipsPerMm100Den = 2540;

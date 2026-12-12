@@ -4,6 +4,9 @@
 #include "documentoutline.h"
 #include "documentview.h"
 #include "infobox.h"
+#include "languagetoolserver.h"
+#include "lokengine.h"
+#include "writingtools.h"
 #include "lokcommands.h"
 #include "pickerbutton.h"
 #include "unoargs.h"
@@ -35,6 +38,16 @@
 #include <QTimer>
 #include <QDockWidget>
 #include <QInputDialog>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QLineEdit>
+#include <QMenu>
+#include <QPointer>
+#include <QVBoxLayout>
 #include <QRegularExpression>
 #include <QSlider>
 #include <QTabBar>
@@ -278,6 +291,13 @@ void MainWindow::setupActions()
     for (QAction *a : std::as_const(m_tableActions))
         a->setVisible(false);
 
+    toggle("tools_spell_auto", i18n("Check Spelling as You &Type"), "tools-check-spelling",
+           QKeySequence(), ".uno:SpellOnline");
+    addAction(QStringLiteral("tools_thesaurus"), i18n("&Thesaurus"), QStringLiteral("accessories-dictionary"),
+              QKeySequence(Qt::SHIFT | Qt::Key_F7), [this] { showThesaurus(); });
+    addAction(QStringLiteral("tools_writing_settings"), i18n("&Writing Tools Settings…"), QStringLiteral("configure"),
+              QKeySequence(), [this] { showWritingToolsSettings(); });
+
     QAction *dividers = addAction(QStringLiteral("view_divider_tabs"), i18n("Show &Divider Tabs"), QStringLiteral("tab-new"),
                                   QKeySequence(), [] {});
     dividers->setCheckable(true);
@@ -377,6 +397,11 @@ void MainWindow::setupStatusBar()
     m_zoomSlider->setFixedWidth(120);
     m_zoomSlider->setToolTip(i18n("Zoom"));
     connect(m_zoomSlider, &QSlider::valueChanged, this, [this](int v) { m_view->setZoom(std::exp(v / 100.0)); });
+    m_grammarLabel = new QLabel(this);
+    m_grammarLabel->setContentsMargins(6, 0, 6, 0);
+    statusBar()->addPermanentWidget(m_grammarLabel);
+    connect(&LanguageToolServer::instance(), &LanguageToolServer::statusChanged, this, &MainWindow::updateGrammarStatus);
+    updateGrammarStatus();
     statusBar()->addPermanentWidget(zoomOut);
     statusBar()->addPermanentWidget(m_zoomSlider);
     statusBar()->addPermanentWidget(zoomIn);
@@ -433,6 +458,7 @@ bool MainWindow::load(const QString &path)
     m_doc = std::move(doc);
     m_view->setDocument(m_doc.get());
     connect(m_doc.get(), &LokDocument::stateChanged, this, &MainWindow::onStateChanged);
+    connect(m_doc.get(), &LokDocument::contextMenuRequested, this, &MainWindow::showContextMenu);
     connect(m_doc.get(), &LokDocument::hyperlinkClicked, this, [](const QString &url) {
         QDesktopServices::openUrl(QUrl(url));
     });
@@ -779,4 +805,149 @@ void MainWindow::dropEvent(QDropEvent *event)
         if (url.isLocalFile())
             openPath(url.toLocalFile());
     }
+}
+
+namespace
+{
+void fillMenu(QMenu *menu, const QJsonArray &items, const std::function<void(const QString &)> &run)
+{
+    for (const QJsonValue &v : items) {
+        const QJsonObject item = v.toObject();
+        const QString type = item.value(QStringLiteral("type")).toString();
+        const QString text = item.value(QStringLiteral("text")).toString();
+        if (type == QLatin1String("separator")) {
+            menu->addSeparator();
+        } else if (type == QLatin1String("info")) {
+            QAction *note = menu->addAction(text);
+            note->setEnabled(false);
+        } else if (type == QLatin1String("menu")) {
+            fillMenu(menu->addMenu(text), item.value(QStringLiteral("menu")).toArray(), run);
+        } else {
+            const QString command = item.value(QStringLiteral("command")).toString();
+            QAction *action = menu->addAction(text);
+            action->setData(command);
+            if (item.contains(QStringLiteral("checked"))) {
+                action->setCheckable(true);
+                action->setChecked(item.value(QStringLiteral("checked")).toString() == QLatin1String("true"));
+            }
+            QObject::connect(action, &QAction::triggered, menu, [run, command] { run(command); });
+        }
+    }
+}
+}
+
+void MainWindow::showContextMenu(const QJsonArray &raw)
+{
+    const QJsonArray items = LokCommands::cleanContextMenu(raw);
+    if (!m_doc || items.isEmpty())
+        return;
+    QMenu popup(this);
+    QPointer<LokDocument> doc(m_doc.get());
+    fillMenu(&popup, items, [doc](const QString &command) {
+        if (doc)
+            doc->uno(command.toUtf8());
+    });
+    if (LokCommands::isSpellingMenu(raw)) {
+        // LibreOffice leaves "Add to Dictionary" out of its menus here; it goes after Ignore All.
+        auto *add = new QAction(QIcon::fromTheme(QStringLiteral("list-add")), i18n("&Add to Dictionary"), &popup);
+        connect(add, &QAction::triggered, this, &MainWindow::addWordToDictionary);
+        QAction *before = nullptr;
+        const auto actions = popup.actions();
+        for (int i = 0; i < actions.size(); ++i) {
+            if (actions[i]->data().toString().startsWith(QStringLiteral(".uno:SpellCheckIgnoreAll")))
+                before = i + 1 < actions.size() ? actions[i + 1] : nullptr;
+        }
+        popup.insertAction(before, add);
+    }
+    popup.exec(m_view->viewport()->mapToGlobal(m_view->lastContextPos()));
+}
+
+void MainWindow::addWordToDictionary()
+{
+    if (!m_doc)
+        return;
+    QPointer<LokDocument> doc(m_doc.get());
+    // Ignore it in this session now; the personal dictionary covers later sessions.
+    doc->uno(".uno:SpellCheckIgnoreAll", UnoArgs::build({UnoArgs::string(QStringLiteral("Type"), QStringLiteral("Spelling"))}));
+    LokCommands::wordAtCursor(doc, [this, doc](const QString &word) {
+        if (!doc)
+            return;
+        doc->uno(".uno:GoToPrevWord"); // drop the selection wordAtCursor made
+        if (!word.isEmpty() && !WritingTools::addToPersonalDictionary(LokEngine::profileDir(), word))
+            statusBar()->showMessage(i18n("Could not save \"%1\" to the dictionary.", word), 5000);
+        else if (!word.isEmpty())
+            statusBar()->showMessage(i18n("Added \"%1\" to the dictionary.", word), 3000);
+    });
+}
+
+void MainWindow::showThesaurus()
+{
+    m_infoDock->show();
+    m_infoDock->raise();
+    m_infoBox->showThesaurus();
+}
+
+void MainWindow::updateGrammarStatus()
+{
+    const auto &server = LanguageToolServer::instance();
+    QString text;
+    switch (server.status()) {
+    case LanguageToolServer::Status::Off:
+        text = i18n("Grammar off");
+        break;
+    case LanguageToolServer::Status::Running:
+    case LanguageToolServer::Status::Remote:
+        text = i18n("Grammar on");
+        break;
+    case LanguageToolServer::Status::Starting:
+        text = i18n("Grammar starting…");
+        break;
+    case LanguageToolServer::Status::Unavailable:
+    case LanguageToolServer::Status::Failed:
+        text = i18n("Grammar unavailable");
+        break;
+    }
+    m_grammarLabel->setText(text);
+    m_grammarLabel->setToolTip(server.statusText());
+}
+
+void MainWindow::showWritingToolsSettings()
+{
+    WritingTools::Settings settings = WritingTools::loadSettings();
+    QDialog dialog(this);
+    dialog.setWindowTitle(i18n("Writing Tools"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto *grammar = new QCheckBox(i18n("Check grammar with LanguageTool"), &dialog);
+    grammar->setChecked(settings.grammar);
+    auto *url = new QLineEdit(settings.languageToolUrl, &dialog);
+    url->setPlaceholderText(QStringLiteral("http://localhost:8081"));
+    url->setEnabled(settings.grammar);
+    connect(grammar, &QCheckBox::toggled, url, &QLineEdit::setEnabled);
+    form->addRow(grammar);
+    form->addRow(i18n("LanguageTool server:"), url);
+    layout->addLayout(form);
+
+    QString dictionaries = i18n("Spelling: American English (SCOWL 2026.02.25, large) with %1 biblical names and terms.",
+                                WritingTools::readWordList(WritingTools::biblicalWordList()).size());
+    if (WritingTools::bundledDictionary().isEmpty())
+        dictionaries = i18n("Spelling: the system's American English dictionary (Penwright's own was not found).");
+    auto *info = new QLabel(dictionaries + QStringLiteral("\n\n") + LanguageToolServer::instance().statusText()
+                                + QStringLiteral("\n\n")
+                                + i18n("When the server is on this computer, Penwright starts LanguageTool itself. "
+                                       "Changes to these settings apply the next time Penwright starts."),
+                            &dialog);
+    info->setWordWrap(true);
+    layout->addWidget(info);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog.resize(460, dialog.sizeHint().height());
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    settings.grammar = grammar->isChecked();
+    settings.languageToolUrl = url->text().trimmed().isEmpty() ? QStringLiteral("http://localhost:8081") : url->text().trimmed();
+    WritingTools::saveSettings(settings);
+    LanguageToolServer::instance().ensureRunning(settings.grammar, QUrl(settings.languageToolUrl));
 }

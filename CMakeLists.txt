@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(penwright VERSION 0.2.0 LANGUAGES CXX)
+project(penwright VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,7 +11,7 @@ option(BUILD_TESTING "Build the engine smoke test" ON)
 set(LIBREOFFICE_PROGRAM_DIR "/usr/lib/libreoffice/program" CACHE PATH
     "Directory holding the LibreOffice program files (libmergedlo.so)")
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network)
 
 set(HAVE_KF6 OFF)
 if(WITH_KF6)
@@ -47,17 +47,24 @@ if(NOT LOK_INCLUDE_DIR)
                         "Debian/Ubuntu: libreofficekit-dev) or set LOK_INCLUDE_DIR.")
 endif()
 
+# Dictionaries and word lists live here once installed.
+set(PENWRIGHT_DATA_INSTALL_DIR "${CMAKE_INSTALL_PREFIX}/share/penwright")
+
 add_library(penwright_engine STATIC
     src/lokengine.cpp
     src/lokdocument.cpp
     src/lokkeys.cpp
     src/lokcommands.cpp
+    src/writingtools.cpp
+    src/thesaurus.cpp
 )
 target_include_directories(penwright_engine PUBLIC ${LOK_INCLUDE_DIR} src)
 target_compile_definitions(penwright_engine PUBLIC
     LOK_USE_UNSTABLE_API
     PENWRIGHT_LO_PROGRAM_DIR="${LIBREOFFICE_PROGRAM_DIR}"
-    PENWRIGHT_VERSION="${PROJECT_VERSION}")
+    PENWRIGHT_VERSION="${PROJECT_VERSION}"
+    PENWRIGHT_INSTALL_DATA_DIR="${PENWRIGHT_DATA_INSTALL_DIR}"
+    PENWRIGHT_SOURCE_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 target_link_libraries(penwright_engine PUBLIC Qt6::Core Qt6::Gui ${CMAKE_DL_LIBS})
 
 add_executable(penwright
@@ -68,9 +75,11 @@ add_executable(penwright
     src/infobox.cpp
     src/pickerbutton.cpp
     src/documentoutline.cpp
+    src/thesauruspanel.cpp
+    src/languagetoolserver.cpp
     src/penwright.qrc
 )
-target_link_libraries(penwright PRIVATE penwright_engine Qt6::Widgets)
+target_link_libraries(penwright PRIVATE penwright_engine Qt6::Widgets Qt6::Network)
 if(HAVE_KF6)
     target_compile_definitions(penwright PRIVATE HAVE_KF6=1)
     target_link_libraries(penwright PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
@@ -79,6 +88,9 @@ endif()
 install(TARGETS penwright DESTINATION ${KDE_INSTALL_BINDIR})
 install(FILES data/penwright.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 install(FILES data/penwright.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
+install(FILES data/hunspell/en_US-large.aff data/hunspell/en_US-large.dic data/hunspell/README_en_US-large.txt
+        DESTINATION ${PENWRIGHT_DATA_INSTALL_DIR}/hunspell)
+install(FILES data/wordlists/biblical-en.txt DESTINATION ${PENWRIGHT_DATA_INSTALL_DIR}/wordlists)
 
 if(BUILD_TESTING)
     enable_testing()
@@ -91,4 +103,8 @@ if(BUILD_TESTING)
     target_link_libraries(engine_gui_smoke PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
     add_test(NAME engine_gui_smoke COMMAND engine_gui_smoke)
     set_tests_properties(engine_gui_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+    add_executable(writing_tools tests/writing_tools.cpp)
+    target_link_libraries(writing_tools PRIVATE penwright_engine Qt6::Network Qt6::Test)
+    add_test(NAME writing_tools COMMAND writing_tools)
+    set_tests_properties(writing_tools PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
 endif()

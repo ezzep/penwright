@@ -11,6 +11,7 @@ class QComboBox;
 class QRadioButton;
 class QTabWidget;
 class QToolButton;
+class ThesaurusPanel;
 
 /// The InfoBox: one tabbed panel for text, paragraph, page and table properties.
 /// Every change applies to the document at once; there is no OK button.
@@ -24,6 +25,8 @@ public:
 
     void setDocument(LokDocument *doc);
     void showTableTab(bool show);
+    /// Switches to the Thesaurus tab and looks up the word at the cursor.
+    void showThesaurus();
     QSize sizeHint() const override { return QSize(300, 480); }
 
 private:
@@ -42,6 +45,7 @@ private:
     const QHash<QString, QAction *> m_actions;
     QTabWidget *m_tabs;
     QWidget *m_tableTab = nullptr;
+    ThesaurusPanel *m_thesaurus = nullptr;
     QComboBox *m_font = nullptr;
     QComboBox *m_size = nullptr;
     QComboBox *m_style = nullptr;

@@ -126,6 +126,16 @@ void DocumentView::updateScrollBars()
     verticalScrollBar()->setRange(0, qMax(0, h - vp.height()));
     verticalScrollBar()->setPageStep(vp.height());
     verticalScrollBar()->setSingleStep(48);
+    updateVisibleArea();
+}
+
+void DocumentView::updateVisibleArea()
+{
+    if (!m_doc)
+        return;
+    const QPoint topLeft = viewToTwips(QPointF(0, 0));
+    const QPoint bottomRight = viewToTwips(QPointF(viewport()->width(), viewport()->height()));
+    m_doc->setVisibleArea(QRect(QPoint(qMax(0, topLeft.x()), qMax(0, topLeft.y())), bottomRight));
 }
 
 void DocumentView::setZoom(double zoom)
@@ -254,6 +264,7 @@ void DocumentView::resizeEvent(QResizeEvent *event)
 void DocumentView::scrollContentsBy(int, int)
 {
     viewport()->update();
+    updateVisibleArea();
 }
 
 void DocumentView::ensureCursorVisible()
@@ -350,6 +361,8 @@ void DocumentView::sendMouse(int type, QMouseEvent *event, int count)
 void DocumentView::mousePressEvent(QMouseEvent *event)
 {
     setFocus(Qt::MouseFocusReason);
+    if (event->button() == Qt::RightButton)
+        m_lastContextPos = event->position().toPoint();
     // A third quick click selects the paragraph.
     m_clickCount = (m_clickCount == 2 && m_lastRelease.isValid()
                     && m_lastRelease.elapsed() < QApplication::doubleClickInterval()) ? 3 : 1;

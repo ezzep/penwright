@@ -5,6 +5,7 @@
 
 #include <QHash>
 #include <QImage>
+#include <QJsonArray>
 #include <QJsonValue>
 #include <QObject>
 #include <QPair>
@@ -35,6 +36,9 @@ public:
 
     void postKey(int type, int charCode, int keyCode);
     void postMouse(int type, const QPoint &twips, int count, int buttons, int modifiers);
+    /// Tells the engine which part of the document is on screen, in twips. Writer only runs
+    /// background work such as automatic spell checking on the visible area.
+    void setVisibleArea(const QRect &twips);
     void uno(const QByteArray &command, const QByteArray &jsonArgs = {});
 
     /// Saves to @p path. @p format is an extension LibreOffice knows ("odt", "docx", "rtf", "txt", "pdf").
@@ -70,6 +74,9 @@ Q_SIGNALS:
     void hyperlinkClicked(const QString &url);
     /// The editing context changed, e.g. "Text", "Table", "Graphic".
     void contextChanged(const QString &context);
+    /// The engine wants a context menu shown (after a right-click). @p menu is its item tree:
+    /// objects with "text", "type" (command, menu, separator), "command", "enabled" and "menu".
+    void contextMenuRequested(const QJsonArray &menu);
 
 private:
     explicit LokDocument(lok::Document *doc);
@@ -84,6 +91,7 @@ private:
 
     std::unique_ptr<lok::Document> m_doc;
     QSize m_size;
+    QRect m_visibleArea;
     // LibreOffice drops UNO commands sent before the new view is up, so hold them until it is.
     bool m_ready = false;
     int m_viewId = -1;

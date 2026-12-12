@@ -81,7 +81,9 @@ void DocumentOutline::refreshNow()
     bool same = fresh.size() == m_headings.size();
     for (int i = 0; same && i < fresh.size(); ++i)
         same = fresh[i].level == m_headings[i].level && fresh[i].text == m_headings[i].text;
-    if (same && m_tabs->count() > 0)
+    // An empty document still gets its "Document" tab once it is known.
+    const bool placeholderStale = fresh.isEmpty() && m_tabs->count() == 1 && m_tabs->tabText(0).isEmpty() && m_doc;
+    if (same && m_tabs->count() > 0 && !placeholderStale)
         return;
     m_headings = fresh;
 
