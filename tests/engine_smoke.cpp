@@ -159,7 +159,8 @@ private Q_SLOTS:
 
         type(*doc, QStringLiteral("Styled text"));
         QVERIFY(waitForModified(*doc));
-        QVERIFY(LokCommands::fontNames(doc.get()).size() > 3);
+        const QStringList fonts = LokCommands::fontNames(doc.get());
+        QVERIFY2(fonts.size() > 3, qPrintable(QStringLiteral("only %1 fonts: %2").arg(fonts.size()).arg(fonts.join(QStringLiteral(", ")))));
         QVERIFY(LokCommands::paragraphStyles(doc.get()).contains(QStringLiteral("Heading 1")));
 
         LokCommands::setParagraphStyle(doc.get(), QStringLiteral("Heading 2"));
@@ -251,8 +252,12 @@ private Q_SLOTS:
 
         first->uno(".uno:SelectAll");
         first->uno(".uno:Bold");
-        QVERIFY2(QTest::qWaitFor([&] { return first->state(QStringLiteral(".uno:Bold")) == QLatin1String("true"); }, 10000),
-                 "Bold never reached the first document");
+        const bool bold = QTest::qWaitFor([&] { return first->state(QStringLiteral(".uno:Bold")) == QLatin1String("true"); }, 10000);
+        QVERIFY2(bold, qPrintable(QStringLiteral("Bold never reached the first document: first Bold=%1 selection='%2', second Bold=%3 selection='%4'")
+                                      .arg(first->state(QStringLiteral(".uno:Bold")),
+                                           QString::fromUtf8(first->selection("text/plain;charset=utf-8")),
+                                           second->state(QStringLiteral(".uno:Bold")),
+                                           QString::fromUtf8(second->selection("text/plain;charset=utf-8")))));
         QTest::qWait(300);
         QVERIFY(second->state(QStringLiteral(".uno:Bold")) != QLatin1String("true"));
     }
