@@ -98,7 +98,13 @@ private Q_SLOTS:
         QVERIFY2(LokEngine::instance().start(&error), qPrintable(error));
         // start() writes the dark scheme into the profile.
         const QString xml = ProfileConfig::read(LokEngine::profileDir());
-        QVERIFY(xml.contains(QStringLiteral("ColorScheme['PENWRIGHT_DARK']/DocColor")));
+        // LibreOffice may rewrite the file when it starts (and escape the quotes), so look for the scheme by name.
+        QStringList schemeLines;
+        for (const QString &line : xml.split(QLatin1Char('\n')))
+            if (line.contains(QStringLiteral("ColorScheme")))
+                schemeLines << line.left(300);
+        QVERIFY2(xml.contains(QStringLiteral("PENWRIGHT_DARK")) && xml.contains(QStringLiteral("DocColor")),
+                 qPrintable(QStringLiteral("dark scheme missing from the profile; ColorScheme lines:\n") + schemeLines.join(QLatin1Char('\n'))));
 
         auto doc = LokDocument::open(QString(), &error);
         QVERIFY2(doc, qPrintable(error));
