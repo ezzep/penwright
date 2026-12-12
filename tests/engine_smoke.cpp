@@ -9,6 +9,7 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QRegularExpression>
 #include <cstdio>
 #include <cstdlib>
 #include <QSignalSpy>
@@ -190,7 +191,8 @@ private Q_SLOTS:
         QVERIFY2(doc->saveAs(fodt, QStringLiteral("fodt"), false, &error), qPrintable(error));
         const QString xml = readText(fodt);
         QVERIFY2(xml.contains(QStringLiteral("fo:margin-left=\"1.27cm\"")) || xml.contains(QStringLiteral("fo:margin-left=\"0.5in\"")),
-                 "page margin not saved as half an inch");
+                 qPrintable(QStringLiteral("page margin not saved as half an inch: ")
+                            + QRegularExpression(QStringLiteral("<style:page-layout-properties[^>]*>")).match(xml).captured(0)));
     }
 
     void headingsAndJump()
@@ -253,11 +255,12 @@ private Q_SLOTS:
         first->uno(".uno:SelectAll");
         first->uno(".uno:Bold");
         const bool bold = QTest::qWaitFor([&] { return first->state(QStringLiteral(".uno:Bold")) == QLatin1String("true"); }, 10000);
-        QVERIFY2(bold, qPrintable(QStringLiteral("Bold never reached the first document: first Bold=%1 selection='%2', second Bold=%3 selection='%4'")
+        QVERIFY2(bold, qPrintable(QStringLiteral("Bold never reached the first document: first Bold=%1 selection='%2', second Bold=%3 selection='%4'; first %5; second %6")
                                       .arg(first->state(QStringLiteral(".uno:Bold")),
                                            QString::fromUtf8(first->selection("text/plain;charset=utf-8")),
                                            second->state(QStringLiteral(".uno:Bold")),
-                                           QString::fromUtf8(second->selection("text/plain;charset=utf-8")))));
+                                           QString::fromUtf8(second->selection("text/plain;charset=utf-8")),
+                                           first->viewDebug(), second->viewDebug())));
         QTest::qWait(300);
         QVERIFY(second->state(QStringLiteral(".uno:Bold")) != QLatin1String("true"));
     }

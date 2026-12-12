@@ -56,6 +56,9 @@ public:
     QJsonValue commandValues(const QByteArray &command) const;
 
 
+    /// For test output: this document's view id, the engine's current view, and the view count.
+    QString viewDebug() const;
+
 Q_SIGNALS:
     /// Part of the document needs repainting. An empty rect means everything.
     void invalidated(const QRect &twips);

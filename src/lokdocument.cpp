@@ -169,6 +169,11 @@ void LokDocument::activate() const
         m_doc->setView(m_viewId);
 }
 
+QString LokDocument::viewDebug() const
+{
+    return QStringLiteral("view %1, current %2, %3 views").arg(m_viewId).arg(m_doc->getView()).arg(m_doc->getViewsCount());
+}
+
 void LokDocument::markReady()
 {
     if (m_ready)
