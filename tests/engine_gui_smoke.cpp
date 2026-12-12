@@ -52,7 +52,7 @@ private Q_SLOTS:
             for (const QChar ch : QStringLiteral("Saved"))
                 doc->postKey(LOK_KEYEVENT_KEYINPUT, ch.unicode(), 0);
             QVERIFY(QTest::qWaitFor([&] { return doc->state(QStringLiteral(".uno:ModifiedStatus")) == QLatin1String("true"); }, 15000));
-            QVERIFY(doc->saveAs(path, QStringLiteral("odt"), true, &error));
+            QVERIFY2(doc->saveAs(path, QStringLiteral("odt"), true, &error), qPrintable(error + QStringLiteral("; ") + doc->viewDebug()));
         }
         auto doc = LokDocument::open(path, &error);
         QVERIFY2(doc, qPrintable(error));
