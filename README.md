@@ -21,7 +21,7 @@ Milestone 4, polish and release:
   readable); *System Colors* follows the desktop. Saving a document never changes its colors.
 - **Keyboard shortcuts**: Settings > Configure Keyboard Shortcuts. The KDE build uses KDE's
   standard editor; the plain Qt build has its own, with search and conflict warnings.
-- **Release packages**: tagging `vX.Y.Z` builds the Arch package and attaches it to a GitHub
+- **Release packages**: Actions > release > Run workflow (or a `vX.Y.Z` tag) builds the Arch package and attaches it to a GitHub
   release.
 - An app icon of its own.
 
