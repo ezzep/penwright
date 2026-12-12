@@ -247,6 +247,10 @@ Settings loadSettings()
     Settings out;
     out.grammar = s.value(QStringLiteral("WritingTools/grammar"), out.grammar).toBool();
     out.languageToolUrl = s.value(QStringLiteral("WritingTools/languageToolUrl"), out.languageToolUrl).toString();
+    // PENWRIGHT_GRAMMAR=0 or 1 overrides the saved choice (handy for troubleshooting).
+    const QByteArray env = qgetenv("PENWRIGHT_GRAMMAR");
+    if (!env.isEmpty())
+        out.grammar = env != "0";
     return out;
 }
 
