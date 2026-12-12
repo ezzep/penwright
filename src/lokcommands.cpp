@@ -113,10 +113,16 @@ void setMargins(LokDocument *doc, int mm100)
 {
     if (!doc || mm100 < 0)
         return;
+    // LibreOffice 24.x reads the members under the slot's own name; newer versions declare
+    // a "Page" parameter and read them under that. Send both; each ignores the other's.
     doc->uno(".uno:PageLRMargin", UnoArgs::build({UnoArgs::longValue(QStringLiteral("PageLRMargin.Left"), mm100),
-                                                  UnoArgs::longValue(QStringLiteral("PageLRMargin.Right"), mm100)}));
+                                                  UnoArgs::longValue(QStringLiteral("PageLRMargin.Right"), mm100),
+                                                  UnoArgs::longValue(QStringLiteral("Page.Left"), mm100),
+                                                  UnoArgs::longValue(QStringLiteral("Page.Right"), mm100)}));
     doc->uno(".uno:PageULMargin", UnoArgs::build({UnoArgs::longValue(QStringLiteral("PageULMargin.Upper"), mm100),
-                                                  UnoArgs::longValue(QStringLiteral("PageULMargin.Lower"), mm100)}));
+                                                  UnoArgs::longValue(QStringLiteral("PageULMargin.Lower"), mm100),
+                                                  UnoArgs::longValue(QStringLiteral("Page.Upper"), mm100),
+                                                  UnoArgs::longValue(QStringLiteral("Page.Lower"), mm100)}));
 }
 
 QVector<Heading> headings(LokDocument *doc)
