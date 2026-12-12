@@ -8,6 +8,7 @@
 #include <LibreOfficeKit/LibreOfficeKitEnums.h>
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QRegularExpression>
 #include <cstdio>
@@ -119,12 +120,21 @@ private Q_SLOTS:
         QString error;
         auto doc = LokDocument::open(QString(), &error);
         QVERIFY2(doc, qPrintable(error));
+        // Every ModifiedStatus report, with its time, for the failure message.
+        QStringList history;
+        QElapsedTimer clock;
+        clock.start();
+        connect(doc.get(), &LokDocument::stateChanged, this, [&](const QString &command, const QString &value) {
+            if (command == QLatin1String(".uno:ModifiedStatus"))
+                history << QStringLiteral("%1@%2ms").arg(value).arg(clock.elapsed());
+        });
         type(*doc, QStringLiteral("Word users"));
         QVERIFY(waitForModified(*doc));
         const QString docx = m_dir.filePath(QStringLiteral("inplace.docx"));
+        history << QStringLiteral("save@%1ms").arg(clock.elapsed());
         QVERIFY2(doc->saveAs(docx, QStringLiteral("docx"), true, &error), qPrintable(error));
         const auto clean = [&] { return doc->state(QStringLiteral(".uno:ModifiedStatus")) == QLatin1String("false"); };
-        QVERIFY(QTest::qWaitFor(clean, 10000));
+        QVERIFY2(QTest::qWaitFor(clean, 10000), qPrintable(history.join(QLatin1Char(' '))));
         // Edit again with formatting, as a user would, then save in place once more.
         doc->uno(".uno:SelectAll");
         doc->uno(".uno:Bold");
