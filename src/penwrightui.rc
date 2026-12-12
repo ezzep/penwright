@@ -2,7 +2,7 @@
 <!DOCTYPE gui SYSTEM "kpartgui.dtd">
 <!-- Menus and toolbars. KDE builds read this through KXmlGui (so toolbars and
      shortcuts can be changed in Settings); the plain Qt build reads it too. -->
-<gui name="penwright" version="2">
+<gui name="penwright" version="3">
   <MenuBar>
     <Menu name="file"><text>&amp;File</text>
       <Action name="file_new"/>
@@ -26,20 +26,53 @@
       <Action name="edit_select_all"/>
     </Menu>
     <Menu name="view"><text>&amp;View</text>
+      <Action name="view_show_infobox"/>
+      <Action name="view_show_outline"/>
+      <Action name="view_divider_tabs"/>
+      <Action name="view_focus_mode"/>
+      <Separator/>
       <Action name="view_zoom_in"/>
       <Action name="view_zoom_out"/>
       <Action name="view_actual_size"/>
       <Action name="view_zoom_page_width"/>
     </Menu>
+    <Menu name="insert"><text>&amp;Insert</text>
+      <Action name="insert_table"/>
+      <Action name="insert_image"/>
+      <Action name="insert_page_break"/>
+    </Menu>
     <Menu name="text"><text>&amp;Text</text>
       <Action name="format_bold"/>
       <Action name="format_italic"/>
       <Action name="format_underline"/>
+      <Action name="format_strikeout"/>
+      <Action name="format_superscript"/>
+      <Action name="format_subscript"/>
       <Separator/>
       <Action name="format_align_left"/>
       <Action name="format_align_center"/>
       <Action name="format_align_right"/>
       <Action name="format_align_justify"/>
+      <Separator/>
+      <Action name="format_bullets"/>
+      <Action name="format_numbering"/>
+      <Action name="format_indent_more"/>
+      <Action name="format_indent_less"/>
+      <Separator/>
+      <Action name="format_clear"/>
+    </Menu>
+    <Menu name="table"><text>T&amp;able</text>
+      <Action name="insert_table"/>
+      <Separator/>
+      <Action name="table_insert_row_above"/>
+      <Action name="table_insert_row_below"/>
+      <Action name="table_insert_column_left"/>
+      <Action name="table_insert_column_right"/>
+      <Separator/>
+      <Action name="table_delete_rows"/>
+      <Action name="table_delete_columns"/>
+      <Action name="table_merge_cells"/>
+      <Action name="table_delete"/>
     </Menu>
   </MenuBar>
   <ToolBar name="mainToolBar" noMerge="1"><text>Main Toolbar</text>
@@ -50,6 +83,11 @@
     <Action name="edit_undo"/>
     <Action name="edit_redo"/>
     <Separator/>
+    <Action name="view_show_infobox"/>
+    <Action name="view_focus_mode"/>
+  </ToolBar>
+  <!-- SmartIcons: formatting always, table tools only while the cursor is in a table. -->
+  <ToolBar name="contextToolBar" noMerge="1"><text>SmartIcons</text>
     <Action name="format_bold"/>
     <Action name="format_italic"/>
     <Action name="format_underline"/>
@@ -58,5 +96,18 @@
     <Action name="format_align_center"/>
     <Action name="format_align_right"/>
     <Action name="format_align_justify"/>
+    <Separator/>
+    <Action name="format_bullets"/>
+    <Action name="format_numbering"/>
+    <Separator/>
+    <Action name="insert_table"/>
+    <Action name="insert_image"/>
+    <Action name="table_insert_row_above"/>
+    <Action name="table_insert_row_below"/>
+    <Action name="table_insert_column_left"/>
+    <Action name="table_insert_column_right"/>
+    <Action name="table_delete_rows"/>
+    <Action name="table_delete_columns"/>
+    <Action name="table_merge_cells"/>
   </ToolBar>
 </gui>

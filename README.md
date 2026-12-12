@@ -12,19 +12,28 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
-Milestone 1, the engine shell, is in place:
+Milestone 2, the Word Pro-style layout, is in place on top of milestone 1's engine shell:
 
-- A KDE main window with menus, a toolbar, and a status bar (page, word count, zoom).
-- Documents rendered as real pages, with typing, mouse selection, and keyboard navigation.
-- Open `.odt`, `.docx`, `.doc`, `.rtf`, `.txt`, and `.lwp`.
-- Save `.odt` (default), `.docx`, `.rtf`, and `.txt`; export PDF.
-- Bold, italic, underline, alignment, undo and redo, and copy and paste with other apps.
-- In the KDE build, toolbars and shortcuts can be changed from the Settings menu.
+- **InfoBox**: one dockable panel with Text, Paragraph and Page tabs, plus a Table tab that
+  appears (and comes forward) while the cursor is in a table. Changes apply at once.
+- **Clickable status bar**: paragraph style, font, size and page buttons, each opening a
+  searchable list. Recently used fonts stay at the top. A zoom slider sits on the right.
+- **SmartIcons**: a toolbar for formatting and inserting, whose table tools show up only
+  inside a table.
+- **Divider tabs**: one tab per top-level heading across the top of the page; click to jump.
+  An Outline panel (View menu) lists every heading.
+- **Focus mode** (Ctrl+Shift+F): full screen with only the page; Esc leaves it.
+- Insert menu (table, image, page break) and Table menu.
+- Files left locked by a crash or open in LibreOffice are detected, with a choice to edit
+  anyway or open read-only.
 
-Next milestones: the Word Pro-style layout (InfoBox, clickable status bar, SmartIcon-style
-toolbars, divider tabs), then writing tools (current Hunspell dictionaries, a biblical word
-list, LanguageTool grammar, thesaurus), then polish (dark mode, release packaging).
-After that: batch `.lwp` conversion and a Logos library side panel.
+Still from milestone 1: open `.odt`, `.docx`, `.doc`, `.rtf`, `.txt` and `.lwp`; save `.odt`,
+`.docx`, `.rtf` and `.txt`; export PDF; copy and paste with other apps; configurable toolbars
+and shortcuts in the KDE build.
+
+Next: writing tools (current Hunspell dictionaries, a biblical word list, LanguageTool
+grammar, thesaurus), then polish (dark mode, release packaging). After that: batch `.lwp`
+conversion and a Logos library side panel.
 
 ## Install on CachyOS or Arch Linux
 
@@ -61,9 +70,14 @@ runs fine while LibreOffice itself is open.
 | `src/lokdocument.*` | One open document: rendering, input, commands, saving, engine callbacks |
 | `src/lokkeys.*` | Qt key and mouse codes to LibreOffice codes |
 | `src/documentview.*` | The page view: tiled rendering, cursor, selection, zoom, input |
-| `src/mainwindow.*` | Window, actions, status bar, open and save |
+| `src/lokcommands.*` | Formatting, page setup and heading navigation commands |
+| `src/infobox.*` | The InfoBox panel |
+| `src/pickerbutton.*` | Searchable status bar pickers |
+| `src/documentoutline.*` | Divider tabs and the Outline panel |
+| `src/mainwindow.*` | Window, actions, status bar, focus mode, open and save |
 | `src/penwrightui.rc` | Menus and toolbar, shared by the KDE and plain Qt builds |
 | `tests/engine_smoke.cpp` | Opens, types, formats, renders, saves and reopens documents |
+| `tests/engine_gui_smoke.cpp` | The same engine inside a Qt GUI application |
 | `packaging/arch/PKGBUILD` | Package for CachyOS and Arch |
 
 ## Clean-room rule

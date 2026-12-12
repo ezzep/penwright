@@ -19,12 +19,17 @@ public:
 
     void setDocument(LokDocument *document);
     LokDocument *document() const { return m_doc; }
+    QSize sizeHint() const override { return QSize(860, 900); }
 
     double zoom() const { return m_zoom; }
     void setZoom(double zoom);
     void zoomIn();
     void zoomOut();
     void zoomToPageWidth();
+    /// Scrolls so the document point @p twips is at the top of the view.
+    void scrollToTwips(const QPoint &twips);
+    /// The next time the cursor moves, scroll it near the top of the view (after a jump).
+    void bringNextCursorToTop() { m_cursorToTop = true; }
 
 Q_SIGNALS:
     void zoomChanged(double zoom);
@@ -68,5 +73,6 @@ private:
     QTimer m_blink;
     QVector<QRect> m_selection;
     int m_clickCount = 1;
+    bool m_cursorToTop = false;
     QElapsedTimer m_lastRelease;
 };

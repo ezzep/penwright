@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // End-to-end check of the LibreOffice engine layer: new document, typing,
 // rendering, and saving to .odt, .docx and .txt, then reopening.
+#include "lokcommands.h"
 #include "lokdocument.h"
 #include "lokengine.h"
 
@@ -8,6 +9,7 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QRegularExpression>
 #include <cstdio>
 #include <cstdlib>
 #include <QSignalSpy>
@@ -145,6 +147,143 @@ private Q_SLOTS:
         doc->uno(".uno:Delete"); // what the Cut action sends after copying to the clipboard
         doc->uno(".uno:SelectAll");
         QVERIFY(QTest::qWaitFor([&] { return doc->selection("text/plain;charset=utf-8").trimmed().isEmpty(); }, 5000));
+    }
+
+    void formattingCommands()
+    {
+        QString error;
+        auto doc = LokDocument::open(QString(), &error);
+        QVERIFY2(doc, qPrintable(error));
+        const auto stateIs = [&](const char *cmd, const QString &value) {
+            return QTest::qWaitFor([&] { return doc->state(QString::fromLatin1(cmd)) == value; }, 10000);
+        };
+
+        type(*doc, QStringLiteral("Styled text"));
+        QVERIFY(waitForModified(*doc));
+        const QStringList fonts = LokCommands::fontNames(doc.get());
+        QVERIFY2(fonts.size() > 3, qPrintable(QStringLiteral("only %1 fonts: %2").arg(fonts.size()).arg(fonts.join(QStringLiteral(", ")))));
+        QVERIFY(LokCommands::paragraphStyles(doc.get()).contains(QStringLiteral("Heading 1")));
+
+        LokCommands::setParagraphStyle(doc.get(), QStringLiteral("Heading 2"));
+        QVERIFY(stateIs(".uno:StyleApply", QStringLiteral("Heading 2")));
+
+        doc->uno(".uno:SelectAll");
+        LokCommands::setFont(doc.get(), QStringLiteral("DejaVu Sans"));
+        QVERIFY(stateIs(".uno:CharFontName", QStringLiteral("DejaVu Sans")));
+        LokCommands::setFontSize(doc.get(), 19);
+        QVERIFY(stateIs(".uno:FontHeight", QStringLiteral("19")));
+        LokCommands::setTextColor(doc.get(), QColor(0x12, 0x34, 0x56));
+        QVERIFY(stateIs(".uno:Color", QString::number(0x123456)));
+        QCOMPARE(LokCommands::colorFromState(QString::number(0x123456)), QColor(0x12, 0x34, 0x56));
+        QVERIFY(!LokCommands::colorFromState(QStringLiteral("-1")).isValid());
+
+        // Letter paper: 8.5 x 11 in is 12240 x 15840 twips.
+        LokCommands::setPageSize(doc.get(), QSize(21590, 27940));
+        QVERIFY(QTest::qWaitFor([&] {
+            const auto pages = doc->pageRects();
+            return !pages.isEmpty() && pages.first().size() == QSize(12240, 15840);
+        }, 10000));
+
+        // Margins: check what lands in the saved file.
+        LokCommands::setMargins(doc.get(), 1270); // half an inch
+        const QString fodt = m_dir.filePath(QStringLiteral("margins.fodt"));
+        QString xml;
+        const bool saved = QTest::qWaitFor([&] {
+            if (!doc->saveAs(fodt, QStringLiteral("fodt"), false, &error))
+                return false;
+            xml = readText(fodt);
+            return xml.contains(QStringLiteral("fo:margin-left=\"1.27cm\"")) || xml.contains(QStringLiteral("fo:margin-left=\"0.5in\""));
+        }, 10000);
+        QVERIFY2(saved,
+                 qPrintable(QStringLiteral("page margin not saved as half an inch: ")
+                            + QRegularExpression(QStringLiteral("<style:page-layout-properties[^>]*>")).match(xml).captured(0)));
+    }
+
+    void headingsAndJump()
+    {
+        QString error;
+        auto doc = LokDocument::open(QString(), &error);
+        QVERIFY2(doc, qPrintable(error));
+        const QStringList titles = {QStringLiteral("Introduction"), QStringLiteral("Salt (and) Light?"), QStringLiteral("Closing")};
+        const auto styleIs = [&](const QString &style) {
+            return QTest::qWaitFor([&] { return doc->state(QStringLiteral(".uno:StyleApply")) == style; }, 10000);
+        };
+        const auto pressReturn = [&] {
+            doc->postKey(LOK_KEYEVENT_KEYINPUT, 0, 1280);
+            doc->postKey(LOK_KEYEVENT_KEYUP, 0, 1280);
+        };
+        // Key events and UNO commands travel separately, so wait for each step to land.
+        for (const QString &t : titles) {
+            LokCommands::setParagraphStyle(doc.get(), QStringLiteral("Heading 1"));
+            QVERIFY(styleIs(QStringLiteral("Heading 1")));
+            type(*doc, t);
+            pressReturn(); // the paragraph after a heading is body text
+            QVERIFY(QTest::qWaitFor([&] { return doc->state(QStringLiteral(".uno:StyleApply")) != QLatin1String("Heading 1"); }, 10000));
+            type(*doc, QStringLiteral("Body text about ") + t);
+            pressReturn();
+            QTest::qWait(200);
+        }
+        QVERIFY(waitForModified(*doc));
+        QTest::qWait(500);
+        const auto heads = LokCommands::headings(doc.get());
+        QCOMPARE(heads.size(), 3);
+        for (int i = 0; i < 3; ++i) {
+            QCOMPARE(heads[i].text, titles[i]);
+            QCOMPARE(heads[i].level, 1);
+        }
+        // Exporting the outline must not count as an edit.
+        doc->saveAs(m_dir.filePath(QStringLiteral("h.odt")), QStringLiteral("odt"), true);
+        QVERIFY(QTest::qWaitFor([&] { return doc->state(QStringLiteral(".uno:ModifiedStatus")) == QLatin1String("false"); }, 10000));
+        LokCommands::headings(doc.get());
+        QTest::qWait(300);
+        QCOMPARE(doc->state(QStringLiteral(".uno:ModifiedStatus")), QStringLiteral("false"));
+
+        LokCommands::jumpToParagraph(doc.get(), titles[1]);
+        doc->uno(".uno:EndOfParaSel");
+        QVERIFY(QTest::qWaitFor([&] { return QString::fromUtf8(doc->selection("text/plain;charset=utf-8")).trimmed() == titles[1]; }, 10000));
+    }
+
+    void commandsGoToTheRightDocument()
+    {
+        // Two windows open: a command sent to one must not land in the other.
+        QString error;
+        auto first = LokDocument::open(QString(), &error);
+        QVERIFY2(first, qPrintable(error));
+        type(*first, QStringLiteral("First"));
+        QVERIFY(waitForModified(*first));
+        auto second = LokDocument::open(QString(), &error);
+        QVERIFY2(second, qPrintable(error));
+        type(*second, QStringLiteral("Second"));
+        QVERIFY(waitForModified(*second));
+
+        first->uno(".uno:SelectAll");
+        first->uno(".uno:Bold");
+        const bool bold = QTest::qWaitFor([&] { return first->state(QStringLiteral(".uno:Bold")) == QLatin1String("true"); }, 10000);
+        QVERIFY2(bold, qPrintable(QStringLiteral("Bold never reached the first document: first Bold=%1 selection='%2', second Bold=%3 selection='%4'; first %5; second %6")
+                                      .arg(first->state(QStringLiteral(".uno:Bold")),
+                                           QString::fromUtf8(first->selection("text/plain;charset=utf-8")),
+                                           second->state(QStringLiteral(".uno:Bold")),
+                                           QString::fromUtf8(second->selection("text/plain;charset=utf-8")),
+                                           first->viewDebug(), second->viewDebug())));
+        QTest::qWait(300);
+        QVERIFY(second->state(QStringLiteral(".uno:Bold")) != QLatin1String("true"));
+    }
+
+    void lockFiles()
+    {
+        const QString doc = m_dir.filePath(QStringLiteral("locked.odt"));
+        QVERIFY(!documentLock(doc));
+        QFile lock(lockFilePath(doc));
+        QVERIFY(lock.open(QIODevice::WriteOnly));
+        lock.write(",ezra,thinkpad,11.12.2026 21:40,file:///home/ezra/.config/libreoffice/4;");
+        lock.close();
+        const auto info = documentLock(doc);
+        QVERIFY(info);
+        QCOMPARE(info->user, QStringLiteral("ezra"));
+        QCOMPARE(info->host, QStringLiteral("thinkpad"));
+        QCOMPARE(info->since, QStringLiteral("11.12.2026 21:40"));
+        QVERIFY(removeDocumentLock(doc));
+        QVERIFY(!documentLock(doc));
     }
 
     void missingFileFails()

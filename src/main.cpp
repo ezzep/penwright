@@ -5,6 +5,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QFileInfo>
 #include <QIcon>
 #include <QMessageBox>
 #include <cstdio>
@@ -17,6 +18,18 @@
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    // Outside Plasma there may be no icon theme set; prefer Breeze when it's installed.
+    bool haveBreeze = false;
+    for (const QString &dir : QIcon::themeSearchPaths())
+        haveBreeze = haveBreeze || QFileInfo::exists(dir + QStringLiteral("/breeze/index.theme"));
+    if (haveBreeze) {
+        if (QIcon::themeName().isEmpty() || QIcon::themeName() == QLatin1String("hicolor"))
+            QIcon::setThemeName(QStringLiteral("breeze"));
+        else
+            QIcon::setFallbackThemeName(QStringLiteral("breeze")); // fills gaps in other themes
+    }
+    if (qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_ICONS"))
+        qDebug() << "icon theme" << QIcon::themeName() << QIcon::themeSearchPaths() << haveBreeze;
     app.setWindowIcon(QIcon::fromTheme(QStringLiteral("accessories-text-editor")));
 
 #ifdef HAVE_KF6

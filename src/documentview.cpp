@@ -60,7 +60,12 @@ void DocumentView::setDocument(LokDocument *document)
             m_cursor = r;
             viewport()->update(old.adjusted(-2, -2, 2, 2));
             restartBlink();
-            ensureCursorVisible();
+            if (m_cursorToTop) {
+                m_cursorToTop = false;
+                verticalScrollBar()->setValue(int(r.y() * pixelsPerTwip()) - viewport()->height() / 6);
+            } else {
+                ensureCursorVisible();
+            }
         });
         connect(m_doc, &LokDocument::cursorVisibilityChanged, this, [this](bool visible) {
             m_cursorVisible = visible;
@@ -155,6 +160,12 @@ void DocumentView::zoomToPageWidth()
         return;
     const double widthAtOne = m_doc->documentSize().width() * logicalDpiX() / 1440.0;
     setZoom((viewport()->width() - 2 * PageMargin) / widthAtOne);
+}
+
+void DocumentView::scrollToTwips(const QPoint &twips)
+{
+    const double s = pixelsPerTwip();
+    verticalScrollBar()->setValue(int(twips.y() * s));
 }
 
 void DocumentView::invalidateTwips(const QRect &twips)

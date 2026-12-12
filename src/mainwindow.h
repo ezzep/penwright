@@ -14,10 +14,15 @@ using MainWindowBase = QMainWindow;
 #include <functional>
 #include <memory>
 
+class DocumentOutline;
 class DocumentView;
+class InfoBox;
 class LokDocument;
+class PickerButton;
 class QAction;
+class QDockWidget;
 class QLabel;
+class QSlider;
 
 class MainWindow : public MainWindowBase
 {
@@ -46,8 +51,10 @@ protected:
 private:
     QAction *addAction(const QString &name, const QString &text, const QString &icon,
                        const QKeySequence &shortcut, std::function<void()> slot);
-    QAction *addUnoToggle(const QString &name, const QString &text, const QString &icon,
-                          const QKeySequence &shortcut, const QByteArray &command);
+    /// An action that sends a UNO command; its enabled and checked state follow what LibreOffice reports.
+    QAction *addUnoAction(const QString &name, const QString &text, const QString &icon,
+                          const QKeySequence &shortcut, const QByteArray &command, bool checkable,
+                          const QByteArray &args = {});
     void setupActions();
     void setupStatusBar();
     void openPath(const QString &path);
@@ -58,14 +65,34 @@ private:
     void copy();
     void cut();
     void paste();
+    void insertImage();
+    void insertTable();
+    void setTableContext(bool inTable);
+    void setFocusMode(bool on);
+    void goToPage(int page);
 
     std::unique_ptr<LokDocument> m_doc;
     DocumentView *m_view = nullptr;
     QString m_path;
     bool m_modified = false;
     QHash<QString, QAction *> m_actions;
-    QHash<QString, QAction *> m_unoToggles; // ".uno:Bold" -> action
-    QLabel *m_pageLabel = nullptr;
+    QHash<QString, QAction *> m_unoActions; // ".uno:Bold" -> action
+    QList<QAction *> m_tableActions;
+    DocumentOutline *m_outline = nullptr;
+    InfoBox *m_infoBox = nullptr;
+    QDockWidget *m_infoDock = nullptr;
+    QDockWidget *m_outlineDock = nullptr;
+    PickerButton *m_stylePicker = nullptr;
+    PickerButton *m_fontPicker = nullptr;
+    PickerButton *m_sizePicker = nullptr;
+    PickerButton *m_pagePicker = nullptr;
     QLabel *m_wordsLabel = nullptr;
     QLabel *m_zoomLabel = nullptr;
+    QSlider *m_zoomSlider = nullptr;
+    bool m_inTable = false;
+    struct FocusRestore {
+        bool active = false;
+        bool menuBar = true, statusBar = true, tabs = true, maximized = false;
+        QHash<QWidget *, bool> visible;
+    } m_focus;
 };

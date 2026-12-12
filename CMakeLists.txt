@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(penwright VERSION 0.1.0 LANGUAGES CXX)
+project(penwright VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,6 +51,7 @@ add_library(penwright_engine STATIC
     src/lokengine.cpp
     src/lokdocument.cpp
     src/lokkeys.cpp
+    src/lokcommands.cpp
 )
 target_include_directories(penwright_engine PUBLIC ${LOK_INCLUDE_DIR} src)
 target_compile_definitions(penwright_engine PUBLIC
@@ -64,6 +65,9 @@ add_executable(penwright
     src/mainwindow.cpp
     src/documentview.cpp
     src/actionlayout.cpp
+    src/infobox.cpp
+    src/pickerbutton.cpp
+    src/documentoutline.cpp
     src/penwright.qrc
 )
 target_link_libraries(penwright PRIVATE penwright_engine Qt6::Widgets)
@@ -83,4 +87,8 @@ if(BUILD_TESTING)
     target_link_libraries(engine_smoke PRIVATE penwright_engine Qt6::Test)
     add_test(NAME engine_smoke COMMAND engine_smoke)
     set_tests_properties(engine_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+    add_executable(engine_gui_smoke tests/engine_gui_smoke.cpp)
+    target_link_libraries(engine_gui_smoke PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
+    add_test(NAME engine_gui_smoke COMMAND engine_gui_smoke)
+    set_tests_properties(engine_gui_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
 endif()
