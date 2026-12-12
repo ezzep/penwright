@@ -9,6 +9,7 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QTemporaryDir>
 #include <QTest>
 #include <cstdio>
 #include <cstdlib>
@@ -45,7 +46,10 @@ private Q_SLOTS:
     void commandsApplyToOpenedFile()
     {
         QString error;
-        const QString path = QDir::temp().filePath(QStringLiteral("penwright-gui-smoke.odt"));
+        // A private folder: a fixed name in /tmp clashes when another user ran the tests first.
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("penwright-gui-smoke.odt"));
         {
             auto doc = LokDocument::open(QString(), &error);
             QVERIFY2(doc, qPrintable(error));
