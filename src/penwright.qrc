@@ -4,4 +4,7 @@
   <qresource prefix="/kxmlgui5/penwright">
     <file>penwrightui.rc</file>
   </qresource>
+  <qresource prefix="/">
+    <file alias="icons/penwright.svg">../data/icons/penwright.svg</file>
+  </qresource>
 </RCC>

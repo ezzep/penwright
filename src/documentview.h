@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QAbstractScrollArea>
+#include <QBrush>
 #include <QCache>
 #include <QElapsedTimer>
 #include <QImage>
@@ -33,6 +34,11 @@ public:
 
     /// Where the last right-click landed, in viewport pixels (for placing the context menu).
     QPoint lastContextPos() const { return m_lastContextPos; }
+
+    /// What is painted around the pages. An empty brush means a shade of the window color.
+    void setWorkspaceBrush(const QBrush &brush);
+    /// Drops every cached tile and repaints (after the page colors change).
+    void refreshTiles();
 
 Q_SIGNALS:
     void zoomChanged(double zoom);
@@ -81,4 +87,5 @@ private:
     bool m_cursorToTop = false;
     QElapsedTimer m_lastRelease;
     QPoint m_lastContextPos;
+    QBrush m_workspace;
 };

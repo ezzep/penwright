@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Penwright app icon: a page with a fountain-pen nib. Original artwork, GPL-3.0-or-later. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="desk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E9D869"/>
+      <stop offset="1" stop-color="#B8A230"/>
+    </linearGradient>
+    <linearGradient id="nib" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4A5A78"/>
+      <stop offset="1" stop-color="#1F2738"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="18" fill="url(#desk)"/>
+  <rect x="6.5" y="6.5" width="115" height="115" rx="17.5" fill="none" stroke="#8A7A20" stroke-opacity="0.5"/>
+  <!-- page -->
+  <path d="M28 18 H78 L96 36 V108 H28 Z" fill="#FFFFFF" stroke="#7A6C1C" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M78 18 V36 H96" fill="#F1EBC4" stroke="#7A6C1C" stroke-width="2" stroke-linejoin="round"/>
+  <g stroke="#9C9478" stroke-width="3" stroke-linecap="round">
+    <line x1="38" y1="46" x2="84" y2="46"/>
+    <line x1="38" y1="56" x2="84" y2="56"/>
+    <line x1="38" y1="66" x2="70" y2="66"/>
+    <line x1="38" y1="76" x2="62" y2="76"/>
+  </g>
+  <!-- nib, writing toward the lower left -->
+  <g transform="rotate(40 82 84)">
+    <path d="M82 52 C94 64 96 82 90 96 L82 118 L74 96 C68 82 70 64 82 52 Z" fill="url(#nib)"/>
+    <path d="M82 52 C88 60 91 70 91 80" fill="none" stroke="#8FA3C7" stroke-width="2" stroke-linecap="round" opacity="0.8"/>
+    <line x1="82" y1="88" x2="82" y2="117" stroke="#E9D869" stroke-width="2"/>
+    <circle cx="82" cy="86" r="4" fill="#E9D869"/>
+  </g>
+</svg>

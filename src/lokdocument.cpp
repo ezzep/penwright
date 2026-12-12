@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "lokdocument.h"
 #include "lokengine.h"
+#include "unoargs.h"
 
 #include <LibreOfficeKit/LibreOfficeKitEnums.h>
 
@@ -171,6 +172,13 @@ void LokDocument::setVisibleArea(const QRect &twips)
     m_visibleArea = twips;
     activate();
     m_doc->setClientVisibleArea(twips.x(), twips.y(), twips.width(), twips.height());
+}
+
+void LokDocument::setDarkPage(bool dark)
+{
+    // The color scheme belongs to the whole engine, so this changes every open document.
+    LokEngine::instance().setDarkPages(dark);
+    uno(".uno:ChangeTheme", UnoArgs::build({UnoArgs::string(QStringLiteral("NewTheme"), LokEngine::colorSchemeName(dark))}));
 }
 
 void LokDocument::activate() const

@@ -12,7 +12,20 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
-Milestone 3, the writing tools, is in place:
+Milestone 4, polish and release:
+
+- **Themes** under View > Theme. *Classic Yellow* is the default: a warm olive-and-silver
+  workspace around a white page, pale yellow bars and yellow divider tabs, in the spirit of
+  90s word processors (Penwright's own colors, no Lotus artwork). *Blue* is a cool slate-blue
+  look; *Dark* darkens the window and the page (light text on a dark page, links stay
+  readable); *System Colors* follows the desktop. Saving a document never changes its colors.
+- **Keyboard shortcuts**: Settings > Configure Keyboard Shortcuts. The KDE build uses KDE's
+  standard editor; the plain Qt build has its own, with search and conflict warnings.
+- **Release packages**: tagging `vX.Y.Z` builds the Arch package and attaches it to a GitHub
+  release.
+- An app icon of its own.
+
+Milestone 3, the writing tools:
 
 - **Spelling** as you type with the 2026 SCOWL American English dictionary (version
   2026.02.25, large size), bundled with Penwright so it is the same on every machine.
@@ -47,10 +60,18 @@ From milestone 1: open `.odt`, `.docx`, `.doc`, `.rtf`, `.txt` and `.lwp`; save 
 `.docx`, `.rtf` and `.txt`; export PDF; copy and paste with other apps; configurable toolbars
 and shortcuts in the KDE build.
 
-Next: polish (dark mode, release packaging). After that: batch `.lwp` conversion and a
-Logos library side panel.
+Next: batch `.lwp` conversion and a Logos library side panel.
 
 ## Install on CachyOS or Arch Linux
+
+From a release: download the `penwright-*.pkg.tar.zst` file from the repository's Releases
+page, then
+
+```sh
+sudo pacman -U penwright-*.pkg.tar.zst
+```
+
+Or build it from source:
 
 ```sh
 git clone <this repository>
@@ -93,14 +114,20 @@ runs fine while LibreOffice itself is open.
 | `src/infobox.*` | The InfoBox panel |
 | `src/pickerbutton.*` | Searchable status bar pickers |
 | `src/documentoutline.*` | Divider tabs and the Outline panel |
+| `src/theme.*` | The Classic Yellow, Blue, Dark and System Colors themes |
+| `src/shortcutsdialog.*` | Shortcut editor for the plain Qt build |
+| `src/profileconfig.*` | Reads and merges settings in the engine's profile (registrymodifications.xcu) |
 | `src/mainwindow.*` | Window, actions, status bar, focus mode, open and save |
 | `src/penwrightui.rc` | Menus and toolbar, shared by the KDE and plain Qt builds |
 | `tests/engine_smoke.cpp` | Opens, types, formats, renders, saves and reopens documents |
 | `tests/engine_gui_smoke.cpp` | The same engine inside a Qt GUI application |
 | `tests/writing_tools.cpp` | Spelling, word lists, grammar (with a stand-in server) and thesaurus |
+| `tests/themes.cpp` | Profile settings, the themes and dark pages |
 | `data/hunspell/` | SCOWL en_US-large dictionary (see its README for the license) |
 | `data/wordlists/biblical-en.txt` | The biblical word list |
+| `data/icons/penwright.svg` | App icon |
 | `packaging/arch/PKGBUILD` | Package for CachyOS and Arch |
+| `.github/workflows/release.yml` | Builds and publishes a release when a `v*` tag is pushed |
 
 ## Clean-room rule
 

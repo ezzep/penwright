@@ -3,6 +3,7 @@
 #include "lokengine.h"
 #include "languagetoolserver.h"
 #include "mainwindow.h"
+#include "theme.h"
 #include "writingtools.h"
 
 #include <QApplication>
@@ -32,7 +33,7 @@ int main(int argc, char **argv)
     }
     if (qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_ICONS"))
         qDebug() << "icon theme" << QIcon::themeName() << QIcon::themeSearchPaths() << haveBreeze;
-    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("accessories-text-editor")));
+    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("penwright"), QIcon(QStringLiteral(":/icons/penwright.svg"))));
 
 #ifdef HAVE_KF6
     KLocalizedString::setApplicationDomain("penwright");
@@ -66,6 +67,10 @@ int main(int argc, char **argv)
     // about each paragraph as soon as a document is open.
     const WritingTools::Settings writing = WritingTools::loadSettings();
     LanguageToolServer::instance().ensureRunning(writing.grammar, QUrl(writing.languageToolUrl));
+
+    // The look comes first so the engine can start with matching page colors.
+    Theme::instance().apply(Theme::saved());
+    LokEngine::instance().setDarkPages(Theme::instance().darkPage());
 
     QString error;
     if (!LokEngine::instance().start(&error)) {

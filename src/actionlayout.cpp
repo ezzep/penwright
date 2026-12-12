@@ -21,6 +21,7 @@ void build(QMainWindow *window, const QString &rcPath, const QHash<QString, QAct
 
     QXmlStreamReader xml(&file);
     QMenu *menu = nullptr;
+    QList<QMenu *> parents; // open menus, for submenus
     QToolBar *toolbar = nullptr;
     const auto addEntry = [&](QAction *action) {
         if (menu)
@@ -34,6 +35,8 @@ void build(QMainWindow *window, const QString &rcPath, const QHash<QString, QAct
         if (xml.isStartElement()) {
             const auto name = xml.name();
             if (name == QLatin1String("Menu")) {
+                if (menu)
+                    parents.append(menu);
                 menu = new QMenu(window);
                 menu->setObjectName(xml.attributes().value(QLatin1String("name")).toString());
             } else if (name == QLatin1String("ToolBar")) {
@@ -58,8 +61,14 @@ void build(QMainWindow *window, const QString &rcPath, const QHash<QString, QAct
             }
         } else if (xml.isEndElement()) {
             if (xml.name() == QLatin1String("Menu") && menu) {
-                window->menuBar()->addMenu(menu);
-                menu = nullptr;
+                if (!parents.isEmpty()) {
+                    QMenu *parent = parents.takeLast();
+                    parent->addMenu(menu);
+                    menu = parent;
+                } else {
+                    window->menuBar()->addMenu(menu);
+                    menu = nullptr;
+                }
             } else if (xml.name() == QLatin1String("ToolBar")) {
                 toolbar = nullptr;
             }

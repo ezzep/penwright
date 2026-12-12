@@ -9,6 +9,9 @@
 #include "writingtools.h"
 #include "lokcommands.h"
 #include "pickerbutton.h"
+#include "shortcutsdialog.h"
+#include "theme.h"
+#include <QActionGroup>
 #include "unoargs.h"
 #include "i18n.h"
 #include "lokdocument.h"
@@ -140,6 +143,9 @@ MainWindow::MainWindow(QWidget *parent)
         actionCollection()->addAction(name, action);
         actionCollection()->setDefaultShortcut(action, action->shortcut());
 #else
+        action->setObjectName(name);
+        action->setProperty("defaultShortcut", action->shortcut());
+        action->setShortcut(ShortcutsDialog::saved(name, action->shortcut()));
         QWidget::addAction(action);
 #endif
         m_actions.insert(name, action);
@@ -160,6 +166,8 @@ MainWindow::MainWindow(QWidget *parent)
     resize(1100, 850);
 #endif
 
+    connect(&Theme::instance(), &Theme::changed, this, &MainWindow::applyTheme);
+    applyTheme();
 }
 
 MainWindow::~MainWindow()
@@ -177,7 +185,8 @@ QAction *MainWindow::addAction(const QString &name, const QString &text, const Q
     actionCollection()->addAction(name, action);
     actionCollection()->setDefaultShortcut(action, shortcut);
 #else
-    action->setShortcut(shortcut);
+    action->setProperty("defaultShortcut", shortcut);
+    action->setShortcut(ShortcutsDialog::saved(name, shortcut));
     QWidget::addAction(action);
 #endif
     m_actions.insert(name, action);
@@ -307,6 +316,19 @@ void MainWindow::setupActions()
         if (on)
             m_outline->scheduleRefresh(100);
     });
+    auto *themes = new QActionGroup(this);
+    for (Theme::Id id : Theme::all()) {
+        QAction *a = addAction(QStringLiteral("theme_") + Theme::key(id), Theme::name(id), QString(), QKeySequence(),
+                               [id] { Theme::instance().apply(id); });
+        a->setCheckable(true);
+        a->setData(int(id));
+        themes->addAction(a);
+    }
+#ifndef HAVE_KF6
+    addAction(QStringLiteral("options_configure_keybinding"), i18n("Configure Keyboard &Shortcuts…"),
+              QStringLiteral("configure-shortcuts"), QKeySequence(), [this] { ShortcutsDialog(m_actions, this).exec(); });
+#endif
+
     QAction *focus = addAction(QStringLiteral("view_focus_mode"), i18n("&Focus Mode"), QStringLiteral("view-fullscreen"),
                                QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F), [] {});
     focus->setCheckable(true);
@@ -318,6 +340,32 @@ void MainWindow::setupActions()
     QWidget::addAction(leaveFocus);
     connect(leaveFocus, &QAction::triggered, focus, [focus] { focus->setChecked(false); });
     connect(focus, &QAction::toggled, leaveFocus, &QAction::setEnabled);
+}
+
+void MainWindow::applyTheme()
+{
+    const Theme &theme = Theme::instance();
+    if (QAction *a = m_actions.value(QStringLiteral("theme_") + Theme::key(theme.current())))
+        a->setChecked(true);
+    m_view->setWorkspaceBrush(theme.workspace(devicePixelRatioF()));
+    const QColor tab = theme.dividerColor();
+    if (theme.current() == Theme::System) {
+        m_outline->tabBar()->setStyleSheet(QString());
+    } else {
+        // Divider tabs look like the colored index tabs of a ring binder.
+        const bool dark = tab.lightness() < 110;
+        m_outline->tabBar()->setStyleSheet(
+            QStringLiteral("QTabBar::tab { background: %1; color: %4; border: 1px solid %2; border-bottom: none;"
+                           " border-top-left-radius: 5px; border-top-right-radius: 5px; padding: 3px 12px; margin-right: 2px; }"
+                           "QTabBar::tab:selected { background: %3; }"
+                           "QTabBar::tab:!selected { margin-top: 2px; }")
+                .arg(tab.name(), (dark ? tab.lighter(140) : tab.darker(135)).name(),
+                     (dark ? tab.lighter(125) : tab.lighter(112)).name(), dark ? QStringLiteral("#e2e2e2") : QStringLiteral("#1e1c10")));
+    }
+    if (m_doc && LokEngine::instance().darkPages() != theme.darkPage())
+        m_doc->setDarkPage(theme.darkPage()); // engine-wide: the other windows only need new tiles
+    // The engine repaints after the scheme change; drop our tiles once it has.
+    QTimer::singleShot(150, m_view, &DocumentView::refreshTiles);
 }
 
 void MainWindow::setupStatusBar()

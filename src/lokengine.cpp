@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "lokengine.h"
+#include "profileconfig.h"
 
 #include <LibreOfficeKit/LibreOfficeKitInit.h>
 
@@ -41,6 +42,11 @@ QString LokEngine::profileDir()
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/lo-profile");
 }
 
+QString LokEngine::colorSchemeName(bool dark)
+{
+    return dark ? QStringLiteral("PENWRIGHT_DARK") : QStringLiteral("COLOR_SCHEME_LIBREOFFICE_AUTOMATIC");
+}
+
 void LokEngine::setWritingSettings(const WritingTools::Settings &settings)
 {
     m_writing = settings;
@@ -64,6 +70,22 @@ bool LokEngine::start(QString *error)
         m_writing = WritingTools::loadSettings();
     QString prepError;
     if (!WritingTools::prepareProfile(profile, m_writing, &prepError))
+        qWarning("%s", qPrintable(prepError));
+    // Our dark page colors, as a LibreOffice color scheme, and the one to start with.
+    const QString schemes = QStringLiteral("/org.openoffice.Office.UI/ColorScheme/ColorSchemes");
+    const QString dark = colorSchemeName(true);
+    QStringList appearance;
+    appearance << QStringLiteral("<item oor:path=\"%1\"><node oor:name=\"%2\" oor:op=\"replace\"></node></item>").arg(schemes, dark);
+    const std::pair<const char *, int> colors[] = {
+        {"DocColor", 0x1E1F22}, {"FontColor", 0xDCDCDC}, {"DocBoundaries", 0x5A5D63}, {"AppBackground", 0x1A1B1D},
+        {"Links", 0x6CA0F5},    {"LinksVisited", 0xB48EF0},
+    };
+    for (const auto &[group, color] : colors)
+        appearance << ProfileConfig::propItem(QStringLiteral("%1/org.openoffice.Office.UI:ColorScheme['%2']/%3").arg(schemes, dark, QLatin1String(group)),
+                                              QStringLiteral("Color"), QString::number(color));
+    appearance << ProfileConfig::propItem(QStringLiteral("/org.openoffice.Office.UI/ColorScheme"), QStringLiteral("CurrentColorScheme"),
+                                          colorSchemeName(m_darkPages));
+    if (!ProfileConfig::merge(profile, appearance, &prepError))
         qWarning("%s", qPrintable(prepError));
 
     const QByteArray dir = QFile::encodeName(programDir());
