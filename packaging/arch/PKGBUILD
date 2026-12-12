@@ -2,7 +2,7 @@
 # Builds Penwright from this source checkout. From this folder run:
 #   makepkg -si
 pkgname=penwright
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc="Word processor with a classic layout: KDE interface on the LibreOffice engine"
 arch=('x86_64')

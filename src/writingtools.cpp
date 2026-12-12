@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "writingtools.h"
+#include "profileconfig.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -23,11 +24,7 @@ QString xmlEscape(const QString &text)
     return text.toHtmlEscaped();
 }
 
-QString propItem(const QString &path, const QString &name, const QString &value)
-{
-    return QStringLiteral("<item oor:path=\"%1\"><prop oor:name=\"%2\" oor:op=\"fuse\"><value>%3</value></prop></item>")
-        .arg(path, name, xmlEscape(value));
-}
+using ProfileConfig::propItem;
 
 QString listValue(const QStringList &values)
 {
@@ -178,12 +175,7 @@ bool prepareProfile(const QString &profileDir, const Settings &settings, QString
                                             QString::fromUtf8(QUrl::fromLocalFile(dic).toEncoded())}));
     }
 
-    const QString regPath = userDir + QStringLiteral("/registrymodifications.xcu");
-    QString xml;
-    QFile in(regPath);
-    if (in.open(QIODevice::ReadOnly))
-        xml = QString::fromUtf8(in.readAll());
-    in.close();
+    const QString xml = ProfileConfig::read(profileDir);
 
     // User dictionaries are only consulted when listed as active. Keep whatever the list
     // already holds (LibreOffice's defaults, or the user's choices) and add ours.
@@ -205,40 +197,7 @@ bool prepareProfile(const QString &profileDir, const Settings &settings, QString
     items << QStringLiteral("<item oor:path=\"%1\"><prop oor:name=\"ActiveDictionaries\" oor:op=\"fuse\"><value>%2</value></prop></item>")
                  .arg(dicListPath, listValue(active));
 
-    // Merge: drop any earlier copy of each item, keep everything else LibreOffice wrote.
-    if (!xml.contains(QStringLiteral("</oor:items>"))) {
-        xml = QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                             "<oor:items xmlns:oor=\"http://openoffice.org/2001/registry\" "
-                             "xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" "
-                             "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n</oor:items>\n");
-    }
-    static const QRegularExpression keyRe(QStringLiteral("^<item oor:path=\"([^\"]*)\"><(?:prop|node) oor:name=\"([^\"]*)\""));
-    QStringList keys;
-    for (const QString &item : std::as_const(items)) {
-        const auto m = keyRe.match(item);
-        keys << m.captured(1) + QLatin1Char('|') + m.captured(2);
-    }
-    static const QRegularExpression itemRe(QStringLiteral("<item oor:path=\"([^\"]*)\"><(?:prop|node) oor:name=\"([^\"]*)\".*?</item>\\n?"),
-                                           QRegularExpression::DotMatchesEverythingOption);
-    QString merged;
-    qsizetype last = 0;
-    for (auto it = itemRe.globalMatch(xml); it.hasNext();) {
-        const auto m = it.next();
-        merged += xml.mid(last, m.capturedStart() - last);
-        if (!keys.contains(m.captured(1) + QLatin1Char('|') + m.captured(2)))
-            merged += m.captured(0);
-        last = m.capturedEnd();
-    }
-    merged += xml.mid(last);
-    merged.replace(QStringLiteral("</oor:items>"), items.join(QLatin1Char('\n')) + QStringLiteral("\n</oor:items>"));
-
-    QSaveFile out(regPath);
-    if (!out.open(QIODevice::WriteOnly) || out.write(merged.toUtf8()) < 0 || !out.commit()) {
-        if (error)
-            *error = QStringLiteral("Could not write %1").arg(regPath);
-        return false;
-    }
-    return true;
+    return ProfileConfig::merge(profileDir, items, error);
 }
 
 Settings loadSettings()

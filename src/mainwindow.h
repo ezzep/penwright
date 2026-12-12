@@ -76,6 +76,7 @@ private:
     void showThesaurus();
     void showWritingToolsSettings();
     void updateGrammarStatus();
+    void applyTheme();
 
     std::unique_ptr<LokDocument> m_doc;
     DocumentView *m_view = nullptr;

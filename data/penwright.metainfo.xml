@@ -10,8 +10,10 @@
     LibreOffice engine for page layout and file formats, so it opens and saves
     OpenDocument (.odt) and Word (.docx) files and can open old Lotus Word Pro (.lwp) files.</p>
   </description>
+  <icon type="stock">penwright</icon>
   <launchable type="desktop-id">penwright.desktop</launchable>
   <releases>
+    <release version="0.4.0" date="2026-12-12"/>
     <release version="0.3.0" date="2026-12-12"/>
     <release version="0.2.0" date="2026-12-12"/>
     <release version="0.1.0" date="2026-12-11"/>

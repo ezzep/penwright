@@ -24,6 +24,13 @@ public:
     /// Defaults to WritingTools::loadSettings(); call before start() to override.
     void setWritingSettings(const WritingTools::Settings &settings);
     WritingTools::Settings writingSettings() const { return m_writing; }
+    /// Show documents on a dark page (screen only; files and printing are unchanged).
+    /// Before start() this picks the starting look; afterwards LokDocument::setDarkPage() switches it.
+    void setDarkPages(bool dark) { m_darkPages = dark; }
+    bool darkPages() const { return m_darkPages; }
+    /// LibreOffice's name for the color scheme used for light or dark pages.
+    static QString colorSchemeName(bool dark);
+
     /// Penwright's private LibreOffice profile folder.
     static QString profileDir();
 
@@ -40,5 +47,6 @@ private:
     std::unique_ptr<lok::Office> m_office;
     WritingTools::Settings m_writing;
     bool m_writingSet = false;
+    bool m_darkPages = false;
     QString m_lastError;
 };

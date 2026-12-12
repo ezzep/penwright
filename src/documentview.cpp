@@ -197,11 +197,25 @@ void DocumentView::invalidateTwips(const QRect &twips)
     viewport()->update(twipsToView(twips).toAlignedRect().adjusted(-1, -1, 1, 1));
 }
 
+void DocumentView::setWorkspaceBrush(const QBrush &brush)
+{
+    m_workspace = brush;
+    viewport()->update();
+}
+
+void DocumentView::refreshTiles()
+{
+    m_tiles.clear();
+    viewport()->update();
+}
+
 void DocumentView::paintEvent(QPaintEvent *event)
 {
     QPainter p(viewport());
-    const QColor desk = palette().color(QPalette::Window).darker(115);
-    p.fillRect(event->rect(), desk);
+    if (m_workspace.style() == Qt::NoBrush)
+        p.fillRect(event->rect(), palette().color(QPalette::Window).darker(115));
+    else
+        p.fillRect(event->rect(), m_workspace);
     if (!m_doc)
         return;
 

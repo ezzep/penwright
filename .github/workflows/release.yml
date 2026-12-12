@@ -1,0 +1,52 @@
+name: release
+
+# Push a tag like v0.4.0 to build the Arch Linux package and publish it as a GitHub release.
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  package:
+    name: Build the Arch Linux package
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git cmake extra-cmake-modules \
+            qt6-base qt6-svg kxmlgui ki18n kcoreaddons kconfigwidgets breeze-icons libreoffice-fresh libreoffice-fresh-sdk \
+            ttf-dejavu ttf-liberation mythes-en
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the package version
+        run: |
+          pkgver=$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)
+          test "v$pkgver" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME but PKGBUILD says $pkgver"; exit 1; }
+      - name: Build with makepkg (runs the tests too)
+        run: |
+          useradd -m builder
+          chown -R builder: "$GITHUB_WORKSPACE"
+          cd packaging/arch
+          su builder -c 'makepkg --noconfirm --nodeps'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: packaging/arch/*.pkg.tar.*
+
+  publish:
+    name: Publish the release
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Penwright ${GITHUB_REF_NAME#v}" \
+            --notes "Install on Arch or CachyOS: download the .pkg.tar.zst file below, then run \`sudo pacman -U penwright-*.pkg.tar.zst\`." \
+            ./*.pkg.tar.*

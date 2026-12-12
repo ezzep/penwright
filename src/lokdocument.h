@@ -39,6 +39,8 @@ public:
     /// Tells the engine which part of the document is on screen, in twips. Writer only runs
     /// background work such as automatic spell checking on the visible area.
     void setVisibleArea(const QRect &twips);
+    /// Switches between a light and a dark page on screen. Saved files are not affected.
+    void setDarkPage(bool dark);
     void uno(const QByteArray &command, const QByteArray &jsonArgs = {});
 
     /// Saves to @p path. @p format is an extension LibreOffice knows ("odt", "docx", "rtf", "txt", "pdf").

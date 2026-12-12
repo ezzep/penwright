@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(penwright VERSION 0.3.0 LANGUAGES CXX)
+project(penwright VERSION 0.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -56,6 +56,7 @@ add_library(penwright_engine STATIC
     src/lokkeys.cpp
     src/lokcommands.cpp
     src/writingtools.cpp
+    src/profileconfig.cpp
     src/thesaurus.cpp
 )
 target_include_directories(penwright_engine PUBLIC ${LOK_INCLUDE_DIR} src)
@@ -77,6 +78,8 @@ add_executable(penwright
     src/documentoutline.cpp
     src/thesauruspanel.cpp
     src/languagetoolserver.cpp
+    src/theme.cpp
+    src/shortcutsdialog.cpp
     src/penwright.qrc
 )
 target_link_libraries(penwright PRIVATE penwright_engine Qt6::Widgets Qt6::Network)
@@ -88,6 +91,7 @@ endif()
 install(TARGETS penwright DESTINATION ${KDE_INSTALL_BINDIR})
 install(FILES data/penwright.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 install(FILES data/penwright.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
+install(FILES data/icons/penwright.svg DESTINATION ${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/scalable/apps)
 install(FILES data/hunspell/en_US-large.aff data/hunspell/en_US-large.dic data/hunspell/README_en_US-large.txt
         DESTINATION ${PENWRIGHT_DATA_INSTALL_DIR}/hunspell)
 install(FILES data/wordlists/biblical-en.txt DESTINATION ${PENWRIGHT_DATA_INSTALL_DIR}/wordlists)
@@ -107,4 +111,12 @@ if(BUILD_TESTING)
     target_link_libraries(writing_tools PRIVATE penwright_engine Qt6::Network Qt6::Test)
     add_test(NAME writing_tools COMMAND writing_tools)
     set_tests_properties(writing_tools PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+    add_executable(themes tests/themes.cpp src/theme.cpp)
+    target_link_libraries(themes PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
+    if(HAVE_KF6)
+        target_compile_definitions(themes PRIVATE HAVE_KF6=1)
+        target_link_libraries(themes PRIVATE KF6::I18n)
+    endif()
+    add_test(NAME themes COMMAND themes)
+    set_tests_properties(themes PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
 endif()
