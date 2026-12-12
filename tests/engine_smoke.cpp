@@ -186,11 +186,15 @@ private Q_SLOTS:
 
         // Margins: check what lands in the saved file.
         LokCommands::setMargins(doc.get(), 1270); // half an inch
-        QTest::qWait(500);
         const QString fodt = m_dir.filePath(QStringLiteral("margins.fodt"));
-        QVERIFY2(doc->saveAs(fodt, QStringLiteral("fodt"), false, &error), qPrintable(error));
-        const QString xml = readText(fodt);
-        QVERIFY2(xml.contains(QStringLiteral("fo:margin-left=\"1.27cm\"")) || xml.contains(QStringLiteral("fo:margin-left=\"0.5in\"")),
+        QString xml;
+        const bool saved = QTest::qWaitFor([&] {
+            if (!doc->saveAs(fodt, QStringLiteral("fodt"), false, &error))
+                return false;
+            xml = readText(fodt);
+            return xml.contains(QStringLiteral("fo:margin-left=\"1.27cm\"")) || xml.contains(QStringLiteral("fo:margin-left=\"0.5in\""));
+        }, 10000);
+        QVERIFY2(saved,
                  qPrintable(QStringLiteral("page margin not saved as half an inch: ")
                             + QRegularExpression(QStringLiteral("<style:page-layout-properties[^>]*>")).match(xml).captured(0)));
     }

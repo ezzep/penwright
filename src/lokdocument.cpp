@@ -165,7 +165,10 @@ void LokDocument::postMouse(int type, const QPoint &twips, int count, int button
 
 void LokDocument::activate() const
 {
-    if (m_viewId >= 0 && m_doc->getView() != m_viewId)
+    // Newer LibreOffice (25.x and later) answers getView() per document, so it can't tell
+    // whether another document's view is the current one. setView() returns early when the
+    // view is already current, so calling it every time is cheap.
+    if (m_viewId >= 0)
         m_doc->setView(m_viewId);
 }
 
