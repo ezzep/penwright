@@ -40,6 +40,19 @@ private:
         }
     }
 
+    /// Typing is queued in the engine, so "modified" can arrive before the last key does.
+    /// Waits until the whole document reads @p text.
+    static bool waitForText(LokDocument &doc, const QString &text)
+    {
+        const bool ok = QTest::qWaitFor([&] {
+            doc.uno(".uno:SelectAll");
+            QTest::qWait(30);
+            return QString::fromUtf8(doc.selection("text/plain;charset=utf-8")).trimmed() == text;
+        }, 20000);
+        doc.uno(".uno:GoToEndOfDoc");
+        return ok;
+    }
+
     static bool waitForModified(LokDocument &doc)
     {
         return QTest::qWaitFor([&] { return doc.state(QStringLiteral(".uno:ModifiedStatus")) == QLatin1String("true"); },
@@ -75,6 +88,7 @@ private Q_SLOTS:
         const QString text = QStringLiteral("Blessed are the meek");
         type(*doc, text);
         QVERIFY2(waitForModified(*doc), "typing never marked the document modified");
+        QVERIFY(waitForText(*doc, text));
 
         // Bold the line through a UNO command, as the toolbar does.
         doc->uno(".uno:SelectAll");
@@ -130,6 +144,7 @@ private Q_SLOTS:
         });
         type(*doc, QStringLiteral("Word users"));
         QVERIFY(waitForModified(*doc));
+        QVERIFY(waitForText(*doc, QStringLiteral("Word users")));
         const QString docx = m_dir.filePath(QStringLiteral("inplace.docx"));
         history << QStringLiteral("save@%1ms").arg(clock.elapsed());
         QVERIFY2(doc->saveAs(docx, QStringLiteral("docx"), true, &error), qPrintable(error));
@@ -152,6 +167,7 @@ private Q_SLOTS:
         QVERIFY2(doc, qPrintable(error));
         type(*doc, QStringLiteral("Delete me"));
         QVERIFY(waitForModified(*doc));
+        QVERIFY(waitForText(*doc, QStringLiteral("Delete me")));
         doc->uno(".uno:SelectAll");
         QVERIFY(QTest::qWaitFor([&] { return !doc->selection("text/plain;charset=utf-8").isEmpty(); }, 5000));
         doc->uno(".uno:Delete"); // what the Cut action sends after copying to the clipboard
@@ -170,6 +186,7 @@ private Q_SLOTS:
 
         type(*doc, QStringLiteral("Styled text"));
         QVERIFY(waitForModified(*doc));
+        QVERIFY(waitForText(*doc, QStringLiteral("Styled text")));
         const QStringList fonts = LokCommands::fontNames(doc.get());
         QVERIFY2(fonts.size() > 3, qPrintable(QStringLiteral("only %1 fonts: %2").arg(fonts.size()).arg(fonts.join(QStringLiteral(", ")))));
         QVERIFY(LokCommands::paragraphStyles(doc.get()).contains(QStringLiteral("Heading 1")));
@@ -261,10 +278,12 @@ private Q_SLOTS:
         QVERIFY2(first, qPrintable(error));
         type(*first, QStringLiteral("First"));
         QVERIFY(waitForModified(*first));
+        QVERIFY(waitForText(*first, QStringLiteral("First")));
         auto second = LokDocument::open(QString(), &error);
         QVERIFY2(second, qPrintable(error));
         type(*second, QStringLiteral("Second"));
         QVERIFY(waitForModified(*second));
+        QVERIFY(waitForText(*second, QStringLiteral("Second")));
 
         first->uno(".uno:SelectAll");
         first->uno(".uno:Bold");

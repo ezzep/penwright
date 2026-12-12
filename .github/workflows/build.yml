@@ -22,15 +22,6 @@ jobs:
           cmake -B build -S . -DCMAKE_BUILD_TYPE=RelWithDebInfo -DWITH_KF6=ON
           cmake --build build -j"$(nproc)"
           QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
-      - name: Diagnose in-place docx save (temporary)
-        if: always()
-        run: |
-          for v in "PENWRIGHT_GRAMMAR=0" "LOK_ALLOWLIST_LANGUAGES=" "PENWRIGHT_GRAMMAR=0 LOK_ALLOWLIST_LANGUAGES=" "X=1"; do
-            for i in 1 2 3; do
-              echo "== $v run $i"
-              env $v QT_QPA_PLATFORM=offscreen ./build/engine_smoke saveDocxInPlaceClearsModified 2>&1 | grep -E 'FAIL|Totals' || true
-            done
-          done
       - name: Check the KDE interface was built
         run: |
           cmake -B build -S . > configure.log 2>&1

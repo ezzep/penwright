@@ -108,7 +108,8 @@ private:
             return doc;
         doc->setVisibleArea(QRect(0, 0, 12240, 15840));
         type(*doc, text);
-        if (!QTest::qWaitFor([&] { return doc->state(QStringLiteral(".uno:ModifiedStatus")) == QLatin1String("true"); }, 20000))
+        // Keys are queued: wait until all of them have landed before moving the cursor around.
+        if (!QTest::qWaitFor([&] { return documentText(*doc) == text.trimmed(); }, 20000))
             return nullptr;
         return doc;
     }
