@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(penwright VERSION 0.4.0 LANGUAGES CXX)
+project(penwright VERSION 0.5.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,6 +58,9 @@ add_library(penwright_engine STATIC
     src/writingtools.cpp
     src/profileconfig.cpp
     src/thesaurus.cpp
+    src/batchconvert.cpp
+    src/convertcli.cpp
+    src/convertrunner.cpp
 )
 target_include_directories(penwright_engine PUBLIC ${LOK_INCLUDE_DIR} src)
 target_compile_definitions(penwright_engine PUBLIC
@@ -80,6 +83,7 @@ add_executable(penwright
     src/languagetoolserver.cpp
     src/theme.cpp
     src/shortcutsdialog.cpp
+    src/convertdialog.cpp
     src/penwright.qrc
 )
 target_link_libraries(penwright PRIVATE penwright_engine Qt6::Widgets Qt6::Network)
@@ -90,6 +94,8 @@ endif()
 
 install(TARGETS penwright DESTINATION ${KDE_INSTALL_BINDIR})
 install(FILES data/penwright.desktop DESTINATION ${KDE_INSTALL_APPDIR})
+# Dolphin's right-click menu (KF6 reads service menus from share/kio/servicemenus).
+install(FILES data/penwright-convert.desktop DESTINATION ${CMAKE_INSTALL_PREFIX}/share/kio/servicemenus)
 install(FILES data/penwright.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
 install(FILES data/icons/penwright.svg DESTINATION ${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/scalable/apps)
 install(FILES data/hunspell/en_US-large.aff data/hunspell/en_US-large.dic data/hunspell/README_en_US-large.txt
@@ -119,4 +125,16 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME themes COMMAND themes)
     set_tests_properties(themes PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+    add_executable(batch_convert tests/batch_convert.cpp src/convertdialog.cpp)
+    target_link_libraries(batch_convert PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
+    if(HAVE_KF6)
+        target_compile_definitions(batch_convert PRIVATE HAVE_KF6=1)
+        target_link_libraries(batch_convert PRIVATE KF6::I18n)
+    endif()
+    target_compile_definitions(batch_convert PRIVATE
+        PENWRIGHT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
+        PENWRIGHT_BINARY="$<TARGET_FILE:penwright>")
+    add_dependencies(batch_convert penwright)
+    add_test(NAME batch_convert COMMAND batch_convert)
+    set_tests_properties(batch_convert PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 600)
 endif()

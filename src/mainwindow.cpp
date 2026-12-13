@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
 #include "actionlayout.h"
+#include "convertdialog.h"
 #include "documentoutline.h"
 #include "documentview.h"
 #include "infobox.h"
@@ -225,6 +226,8 @@ void MainWindow::setupActions()
               QKeySequence::SaveAs, [this] { saveAs(); });
     addAction(QStringLiteral("file_export_pdf"), i18n("&Export as PDF…"), QStringLiteral("document-export"),
               QKeySequence(), [this] { exportPdf(); });
+    addAction(QStringLiteral("file_convert_batch"), i18n("Con&vert Word Pro Files…"), QStringLiteral("document-save-all"),
+              QKeySequence(), [] { showConvertDialog(); });
     addAction(QStringLiteral("file_close"), i18n("&Close"), QStringLiteral("document-close"),
               QKeySequence::Close, [this] { close(); });
     addAction(QStringLiteral("file_quit"), i18n("&Quit"), QStringLiteral("application-exit"),
@@ -691,6 +694,39 @@ void MainWindow::openPath(const QString &path)
     }
     else
         window->deleteLater();
+}
+
+void MainWindow::openInWindow(const QString &path)
+{
+    for (QWidget *w : QApplication::topLevelWidgets()) {
+        auto *window = qobject_cast<MainWindow *>(w);
+        if (window && window->isVisible() && window->isPristine()) {
+            window->load(path);
+            window->activateWindow();
+            return;
+        }
+    }
+    auto *window = new MainWindow;
+    if (window->load(path)) {
+        window->show();
+        window->activateWindow();
+    } else {
+        window->deleteLater();
+    }
+}
+
+void MainWindow::showConvertDialog(const QStringList &paths)
+{
+    // One converter for the app, not tied to a window, so closing a document doesn't stop a batch.
+    static QPointer<ConvertDialog> dialog;
+    if (!dialog) {
+        dialog = new ConvertDialog;
+        QObject::connect(dialog, &ConvertDialog::openRequested, dialog, &MainWindow::openInWindow);
+    }
+    dialog->addPaths(paths);
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
 }
 
 void MainWindow::newDocument()
