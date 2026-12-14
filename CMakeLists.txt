@@ -140,6 +140,18 @@ if(BUILD_TESTING)
     add_dependencies(batch_convert penwright)
     add_test(NAME batch_convert COMMAND batch_convert)
     set_tests_properties(batch_convert PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 600)
+    # The whole window, typed into as a person types (needs every window source).
+    add_executable(typing tests/typing.cpp
+        src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
+        src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/penwright.qrc)
+    target_link_libraries(typing PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::Test)
+    if(HAVE_KF6)
+        target_compile_definitions(typing PRIVATE HAVE_KF6=1)
+        target_link_libraries(typing PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
+    endif()
+    add_test(NAME typing COMMAND typing)
+    set_tests_properties(typing PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
     add_executable(logos_catalog tests/logos_catalog.cpp src/logospanel.cpp)
     target_link_libraries(logos_catalog PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
     if(HAVE_KF6)
