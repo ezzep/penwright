@@ -29,6 +29,7 @@ class FakeLanguageTool : public QTcpServer
 {
 public:
     int checks = 0;
+    QStringList texts; // what LibreOffice sent to be checked, for failure messages
 
     FakeLanguageTool()
     {
@@ -63,6 +64,7 @@ private:
             ++checks;
             const QString text = QUrlQuery(QString::fromUtf8(body).replace(QLatin1Char('+'), QLatin1Char(' ')))
                                      .queryItemValue(QStringLiteral("text"), QUrl::FullyDecoded);
+            texts.append(text);
             QJsonArray matches;
             const int at = text.indexOf(QStringLiteral("He go "));
             if (at >= 0) {
@@ -324,7 +326,8 @@ private Q_SLOTS:
         };
         const QJsonArray menu = waitForMenu(*doc, 5, grammar);
         QVERIFY2(m_languageTool.checks > 0, "LibreOffice never asked the LanguageTool server");
-        QVERIFY2(grammar(menu), "the grammar suggestion did not reach the context menu");
+        QVERIFY2(grammar(menu), qPrintable(QStringLiteral("the grammar suggestion did not reach the context menu; LibreOffice sent: [%1]")
+                                               .arg(m_languageTool.texts.join(QStringLiteral("] [")))));
         const QJsonArray clean = LokCommands::cleanContextMenu(menu);
         QCOMPARE(clean.first().toObject().value(QStringLiteral("type")).toString(), QStringLiteral("info"));
         QCOMPARE(clean.first().toObject().value(QStringLiteral("text")).toString(),

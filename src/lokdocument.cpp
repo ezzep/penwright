@@ -148,8 +148,11 @@ QImage LokDocument::render(const QSize &pixelSize, const QRect &twips) const
     if (image.isNull() || twips.isEmpty())
         return image;
     image.fill(Qt::transparent);
-    m_doc->paintTile(image.bits(), pixelSize.width(), pixelSize.height(),
-                     twips.x(), twips.y(), twips.width(), twips.height());
+    // paintPartTile, not paintTile: newer LibreOffice (25.x and later) only sends repaint
+    // requests for areas painted through paintPartTile (see LokEngine::start). Writer has a
+    // single part (0) and mode 0.
+    m_doc->paintPartTile(image.bits(), 0, 0, pixelSize.width(), pixelSize.height(),
+                         twips.x(), twips.y(), twips.width(), twips.height());
     return image;
 }
 
@@ -275,7 +278,8 @@ void LokDocument::callback(int type, const char *payload, void *data)
     auto *self = static_cast<LokDocument *>(data);
     const QByteArray copy(payload ? payload : "");
     static const bool debug = qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_CALLBACKS");
-    if (debug && type != LOK_CALLBACK_INVALIDATE_TILES)
+    static const bool debugTiles = qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_TILES");
+    if ((debug && type != LOK_CALLBACK_INVALIDATE_TILES) || (debugTiles && type == LOK_CALLBACK_INVALIDATE_TILES))
         qDebug("lok callback %d: %s", type, copy.left(type == LOK_CALLBACK_CONTEXT_MENU ? 20000 : 200).constData());
     // LibreOffice may call us from its own thread; hop to ours.
     QMetaObject::invokeMethod(self, [self, type, copy] { self->handleCallback(type, copy); }, Qt::QueuedConnection);
