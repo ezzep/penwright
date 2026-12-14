@@ -17,6 +17,7 @@ using MainWindowBase = QMainWindow;
 class DocumentOutline;
 class DocumentView;
 class InfoBox;
+class LogosPanel;
 class LokDocument;
 class PickerButton;
 class QAction;
@@ -94,6 +95,8 @@ private:
     InfoBox *m_infoBox = nullptr;
     QDockWidget *m_infoDock = nullptr;
     QDockWidget *m_outlineDock = nullptr;
+    LogosPanel *m_logos = nullptr;
+    QDockWidget *m_logosDock = nullptr;
     PickerButton *m_stylePicker = nullptr;
     PickerButton *m_fontPicker = nullptr;
     PickerButton *m_sizePicker = nullptr;

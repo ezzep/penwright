@@ -12,6 +12,23 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
+Logos library panel (0.6.0):
+
+- **View > Show Logos Library** (Ctrl+Shift+L) opens a panel of books from your Logos Bible
+  Software library that fit what you are writing. Write "Matthew 5" or "Mt 5:3-12" and it lists
+  your commentaries on Matthew first, then other books whose title or subjects name it. A menu
+  picks among the Bible books the document refers to, and the search box finds books by title,
+  author, subject or reference. Double-click a book to open it in Logos at that passage.
+- The panel docks on the left, right, top or bottom (drag its title bar), or floats. At the top
+  or bottom it lays out in a row.
+- It reads Logos's `catalog.db` from the Wine prefix (found in `~/.wine`,
+  `~/LogosBible10/data/wine64_bottle`, Bottles and the like, or chosen with Options > Choose
+  Catalog File). Penwright copies the file and reads the copy, so Logos is never disturbed.
+  Only titles, authors and subjects are readable: the book text is encrypted.
+- Books open through `https://ref.ly/logosres/...` links. By default your browser opens the link
+  and hands it to Logos; Options > How to Open Books takes a command instead, for example
+  `env WINEPREFIX=$HOME/LogosBible10/data/wine64_bottle wine start {url}`.
+
 Batch conversion of old Word Pro files (0.5.0):
 
 - **File > Convert Word Pro Files…** converts a whole archive of `.lwp` documents in one go.
@@ -85,7 +102,6 @@ From milestone 1: open `.odt`, `.docx`, `.doc`, `.rtf`, `.txt` and `.lwp`; save 
 `.docx`, `.rtf` and `.txt`; export PDF; copy and paste with other apps; configurable toolbars
 and shortcuts in the KDE build.
 
-Next: a Logos library side panel.
 
 ## Install on CachyOS or Arch Linux
 
@@ -146,12 +162,15 @@ runs fine while LibreOffice itself is open.
 | `src/convertcli.*` | `penwright --convert`: command-line batch conversion |
 | `src/convertrunner.*` | Runs a batch in a child process and recovers from crashes and hangs |
 | `src/convertdialog.*` | File > Convert Word Pro Files |
+| `src/logoscatalog.*` | Bible references, reading Logos's catalog.db, matching books, ref.ly links |
+| `src/logospanel.*` | The Logos Library panel |
 | `src/mainwindow.*` | Window, actions, status bar, focus mode, open and save |
 | `src/penwrightui.rc` | Menus and toolbar, shared by the KDE and plain Qt builds |
 | `tests/engine_smoke.cpp` | Opens, types, formats, renders, saves and reopens documents |
 | `tests/engine_gui_smoke.cpp` | The same engine inside a Qt GUI application |
 | `tests/writing_tools.cpp` | Spelling, word lists, grammar (with a stand-in server) and thesaurus |
 | `tests/themes.cpp` | Profile settings, the themes and dark pages |
+| `tests/logos_catalog.cpp` | References, catalog reading and matching (with a stand-in catalog), the panel |
 | `data/hunspell/` | SCOWL en_US-large dictionary (see its README for the license) |
 | `data/wordlists/biblical-en.txt` | The biblical word list |
 | `data/icons/penwright.svg` | App icon |
