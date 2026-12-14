@@ -21,7 +21,7 @@ jobs:
         run: |
           cmake -B build -S . -DCMAKE_BUILD_TYPE=RelWithDebInfo -DWITH_KF6=ON
           cmake --build build -j"$(nproc)"
-          QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -R writing_tools --repeat until-fail:12 || true
+          export QT_QPA_PLATFORM=offscreen; for i in 1 2 3 4 5 6 7 8; do echo "=== pass $i"; ctest --test-dir build --output-on-failure -E batch_convert || break; done; true
           QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
       - name: Check the KDE interface was built
         run: |
