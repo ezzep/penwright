@@ -56,6 +56,9 @@ private Q_SLOTS:
 
 int main(int argc, char **argv)
 {
+    // On failure, show what the engine told us (its callbacks, with the repaint requests).
+    qputenv("PENWRIGHT_DEBUG_CALLBACKS", "1");
+    qputenv("PENWRIGHT_DEBUG_TILES", "1");
     QApplication app(argc, argv);
     Typing test;
     const int rc = QTest::qExec(&test, argc, argv);

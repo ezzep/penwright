@@ -275,7 +275,8 @@ void LokDocument::callback(int type, const char *payload, void *data)
     auto *self = static_cast<LokDocument *>(data);
     const QByteArray copy(payload ? payload : "");
     static const bool debug = qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_CALLBACKS");
-    if (debug && type != LOK_CALLBACK_INVALIDATE_TILES)
+    static const bool debugTiles = qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_TILES");
+    if ((debug && type != LOK_CALLBACK_INVALIDATE_TILES) || (debugTiles && type == LOK_CALLBACK_INVALIDATE_TILES))
         qDebug("lok callback %d: %s", type, copy.left(type == LOK_CALLBACK_CONTEXT_MENU ? 20000 : 200).constData());
     // LibreOffice may call us from its own thread; hop to ours.
     QMetaObject::invokeMethod(self, [self, type, copy] { self->handleCallback(type, copy); }, Qt::QueuedConnection);
