@@ -2,6 +2,7 @@
 #include "lokengine.h"
 #include "profileconfig.h"
 
+#include <LibreOfficeKit/LibreOfficeKitEnums.h>
 #include <LibreOfficeKit/LibreOfficeKitInit.h>
 
 #include <QDir>
@@ -114,6 +115,11 @@ bool LokEngine::start(QString *error)
             *error = m_lastError;
         return false;
     }
+    // Repaint requests must name the part (page area) they are for. Newer LibreOffice
+    // (25.x and later) only passes on requests for areas we painted, keyed by part, and
+    // without this it files them under "every part", which matches nothing we painted, so
+    // the page would never update after an edit.
+    office->setOptionalFeatures(LOK_FEATURE_PART_IN_INVALIDATION_CALLBACK);
     m_office.reset(office);
     return true;
 }

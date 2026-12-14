@@ -149,8 +149,8 @@ QImage LokDocument::render(const QSize &pixelSize, const QRect &twips) const
         return image;
     image.fill(Qt::transparent);
     // paintPartTile, not paintTile: newer LibreOffice (25.x and later) only sends repaint
-    // requests for areas it has painted through paintPartTile, so with plain paintTile the
-    // page never updates after an edit. Writer has a single part (0) and mode 0.
+    // requests for areas painted through paintPartTile (see LokEngine::start). Writer has a
+    // single part (0) and mode 0.
     m_doc->paintPartTile(image.bits(), 0, 0, pixelSize.width(), pixelSize.height(),
                          twips.x(), twips.y(), twips.width(), twips.height());
     return image;
