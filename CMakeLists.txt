@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(penwright VERSION 0.5.0 LANGUAGES CXX)
+project(penwright VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -61,6 +61,7 @@ add_library(penwright_engine STATIC
     src/batchconvert.cpp
     src/convertcli.cpp
     src/convertrunner.cpp
+    src/logoscatalog.cpp
 )
 target_include_directories(penwright_engine PUBLIC ${LOK_INCLUDE_DIR} src)
 target_compile_definitions(penwright_engine PUBLIC
@@ -69,7 +70,8 @@ target_compile_definitions(penwright_engine PUBLIC
     PENWRIGHT_VERSION="${PROJECT_VERSION}"
     PENWRIGHT_INSTALL_DATA_DIR="${PENWRIGHT_DATA_INSTALL_DIR}"
     PENWRIGHT_SOURCE_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
-target_link_libraries(penwright_engine PUBLIC Qt6::Core Qt6::Gui ${CMAKE_DL_LIBS})
+find_package(SQLite3 REQUIRED)
+target_link_libraries(penwright_engine PUBLIC Qt6::Core Qt6::Gui SQLite::SQLite3 ${CMAKE_DL_LIBS})
 
 add_executable(penwright
     src/main.cpp
@@ -84,6 +86,7 @@ add_executable(penwright
     src/theme.cpp
     src/shortcutsdialog.cpp
     src/convertdialog.cpp
+    src/logospanel.cpp
     src/penwright.qrc
 )
 target_link_libraries(penwright PRIVATE penwright_engine Qt6::Widgets Qt6::Network)
@@ -137,4 +140,12 @@ if(BUILD_TESTING)
     add_dependencies(batch_convert penwright)
     add_test(NAME batch_convert COMMAND batch_convert)
     set_tests_properties(batch_convert PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 600)
+    add_executable(logos_catalog tests/logos_catalog.cpp src/logospanel.cpp)
+    target_link_libraries(logos_catalog PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
+    if(HAVE_KF6)
+        target_compile_definitions(logos_catalog PRIVATE HAVE_KF6=1)
+        target_link_libraries(logos_catalog PRIVATE KF6::I18n)
+    endif()
+    add_test(NAME logos_catalog COMMAND logos_catalog)
+    set_tests_properties(logos_catalog PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
 endif()

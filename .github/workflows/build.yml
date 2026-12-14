@@ -15,7 +15,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed base-devel git cmake extra-cmake-modules \
             qt6-base qt6-svg kxmlgui ki18n kcoreaddons kconfigwidgets breeze-icons libreoffice-fresh libreoffice-fresh-sdk \
-            ttf-dejavu ttf-liberation mythes-en
+            ttf-dejavu ttf-liberation mythes-en sqlite
       - uses: actions/checkout@v4
       - name: Build and test with CMake
         run: |
@@ -46,7 +46,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ qt6-base-dev libreofficekit-dev libreoffice-writer mythes-en-us
+          sudo apt-get install -y cmake g++ qt6-base-dev libreofficekit-dev libreoffice-writer mythes-en-us libsqlite3-dev
       - name: Build and test
         run: |
           cmake -B build -S . -DWITH_KF6=OFF

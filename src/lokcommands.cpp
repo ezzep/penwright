@@ -156,6 +156,25 @@ QVector<Heading> headings(LokDocument *doc)
     return result;
 }
 
+QString plainText(LokDocument *doc)
+{
+    if (!doc)
+        return {};
+    QTemporaryDir dir;
+    if (!dir.isValid())
+        return {};
+    const QString path = dir.filePath(QStringLiteral("text.txt"));
+    if (!doc->saveAs(path, QStringLiteral("txt"), false))
+        return {};
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    QString text = QString::fromUtf8(file.readAll());
+    if (text.startsWith(QChar(0xFEFF)))
+        text.remove(0, 1);
+    return text;
+}
+
 QString exactParagraphPattern(const QString &text)
 {
     static const QString special = QStringLiteral("\\^$.|?*+()[]{}");

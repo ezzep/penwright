@@ -18,7 +18,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed base-devel git cmake extra-cmake-modules \
             qt6-base qt6-svg kxmlgui ki18n kcoreaddons kconfigwidgets breeze-icons libreoffice-fresh libreoffice-fresh-sdk \
-            ttf-dejavu ttf-liberation mythes-en
+            ttf-dejavu ttf-liberation mythes-en sqlite
       - uses: actions/checkout@v4
       - name: Check the tag matches the package version
         if: github.ref_type == 'tag'

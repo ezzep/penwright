@@ -5,6 +5,7 @@
 #include "documentoutline.h"
 #include "documentview.h"
 #include "infobox.h"
+#include "logospanel.h"
 #include "languagetoolserver.h"
 #include "lokengine.h"
 #include "writingtools.h"
@@ -53,6 +54,7 @@
 #include <QPointer>
 #include <QVBoxLayout>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QSlider>
 #include <QTabBar>
 #include <QToolBar>
@@ -131,6 +133,23 @@ MainWindow::MainWindow(QWidget *parent)
             m_outline->scheduleRefresh(100);
     });
 
+    // Logos library: docks on any side, top or bottom, or floats.
+    m_logos = new LogosPanel(this);
+    m_logosDock = new QDockWidget(i18n("Logos Library"), this);
+    m_logosDock->setObjectName(QStringLiteral("logosDock"));
+    m_logosDock->setAllowedAreas(Qt::AllDockWidgetAreas);
+    m_logosDock->setWidget(m_logos);
+    addDockWidget(Qt::RightDockWidgetArea, m_logosDock);
+    m_logosDock->hide();
+    connect(m_logosDock, &QDockWidget::dockLocationChanged, this, [this](Qt::DockWidgetArea area) {
+        m_logos->setHorizontal(!m_logosDock->isFloating()
+                               && (area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea));
+    });
+    connect(m_logosDock, &QDockWidget::topLevelChanged, this, [this](bool floating) {
+        const Qt::DockWidgetArea area = dockWidgetArea(m_logosDock);
+        m_logos->setHorizontal(!floating && (area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea));
+    });
+
     QAction *showInfo = m_infoDock->toggleViewAction();
     showInfo->setText(i18n("Show &InfoBox"));
     showInfo->setIcon(QIcon::fromTheme(QStringLiteral("document-properties")));
@@ -138,8 +157,13 @@ MainWindow::MainWindow(QWidget *parent)
     QAction *showOutline = m_outlineDock->toggleViewAction();
     showOutline->setText(i18n("Show &Outline"));
     showOutline->setIcon(QIcon::fromTheme(QStringLiteral("view-list-tree")));
+    QAction *showLogos = m_logosDock->toggleViewAction();
+    showLogos->setText(i18n("Show &Logos Library"));
+    showLogos->setIcon(QIcon::fromTheme(QStringLiteral("bookmarks")));
+    showLogos->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_L));
     for (auto [name, action] : {std::pair{QStringLiteral("view_show_infobox"), showInfo},
-                                std::pair{QStringLiteral("view_show_outline"), showOutline}}) {
+                                std::pair{QStringLiteral("view_show_outline"), showOutline},
+                                std::pair{QStringLiteral("view_show_logos"), showLogos}}) {
 #ifdef HAVE_KF6
         actionCollection()->addAction(name, action);
         actionCollection()->setDefaultShortcut(action, action->shortcut());
@@ -165,7 +189,13 @@ MainWindow::MainWindow(QWidget *parent)
     });
     help->addAction(i18n("About &Qt"), qApp, &QApplication::aboutQt);
     resize(1100, 850);
+    restoreState(QSettings().value(QStringLiteral("MainWindow/state")).toByteArray());
 #endif
+    {
+        const Qt::DockWidgetArea area = dockWidgetArea(m_logosDock);
+        m_logos->setHorizontal(!m_logosDock->isFloating()
+                               && (area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea));
+    }
 
     connect(&Theme::instance(), &Theme::changed, this, &MainWindow::applyTheme);
     applyTheme();
@@ -506,6 +536,7 @@ bool MainWindow::load(const QString &path)
     m_view->setDocument(nullptr);
     m_infoBox->setDocument(nullptr);
     m_outline->setDocument(nullptr);
+    m_logos->setDocument(nullptr);
     m_doc = std::move(doc);
     m_view->setDocument(m_doc.get());
     connect(m_doc.get(), &LokDocument::stateChanged, this, &MainWindow::onStateChanged);
@@ -525,6 +556,7 @@ bool MainWindow::load(const QString &path)
     setTableContext(false);
     m_infoBox->setDocument(m_doc.get());
     m_outline->setDocument(m_doc.get());
+    m_logos->setDocument(m_doc.get());
     setProperty("sourcePath", path.isEmpty() ? QString() : QFileInfo(path).absoluteFilePath());
     setProperty("readOnly", readOnly);
     if (readOnly)
@@ -837,6 +869,11 @@ void MainWindow::closeEvent(QCloseEvent *event)
         event->ignore();
         return;
     }
+#ifndef HAVE_KF6
+    // KXmlGui remembers where the panels are; the plain-Qt build does it here.
+    if (!m_focus.active)
+        QSettings().setValue(QStringLiteral("MainWindow/state"), saveState());
+#endif
     MainWindowBase::closeEvent(event);
 }
 

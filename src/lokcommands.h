@@ -47,6 +47,8 @@ struct Heading {
 /// The document's headings, in order. Reads them from an HTML export of the
 /// document, which LibreOffice writes with <h1>..<h6> for outline levels.
 QVector<Heading> headings(LokDocument *doc);
+/// The document's text, from a plain-text export (empty on failure).
+QString plainText(LokDocument *doc);
 /// Moves the cursor to the paragraph whose whole text is @p text.
 /// @p occurrence picks among paragraphs with the same text (0 = first).
 void jumpToParagraph(LokDocument *doc, const QString &text, int occurrence = 0);

@@ -2,7 +2,7 @@
 <!DOCTYPE gui SYSTEM "kpartgui.dtd">
 <!-- Menus and toolbars. KDE builds read this through KXmlGui (so toolbars and
      shortcuts can be changed in Settings); the plain Qt build reads it too. -->
-<gui name="penwright" version="6">
+<gui name="penwright" version="7">
   <MenuBar>
     <Menu name="file"><text>&amp;File</text>
       <Action name="file_new"/>
@@ -29,6 +29,7 @@
     <Menu name="view"><text>&amp;View</text>
       <Action name="view_show_infobox"/>
       <Action name="view_show_outline"/>
+      <Action name="view_show_logos"/>
       <Action name="view_divider_tabs"/>
       <Action name="view_focus_mode"/>
       <Separator/>
@@ -101,6 +102,7 @@
     <Action name="edit_redo"/>
     <Separator/>
     <Action name="view_show_infobox"/>
+    <Action name="view_show_logos"/>
     <Action name="view_focus_mode"/>
   </ToolBar>
   <!-- SmartIcons: formatting always, table tools only while the cursor is in a table. -->
