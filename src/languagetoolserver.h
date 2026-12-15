@@ -35,6 +35,8 @@ public:
     QString statusText() const;
     /// How Penwright would start LanguageTool here, or empty if it can't find it.
     static QStringList launchCommand(int port);
+    /// The Java class path for a LanguageTool server jar, with the jars and rule files it needs.
+    static QString classPath(const QString &serverJar, const QString &resourceDir = QStringLiteral("/usr/share/languagetool"));
 
 Q_SIGNALS:
     void statusChanged(LanguageToolServer::Status status);
