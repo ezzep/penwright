@@ -43,9 +43,9 @@ public:
     QLineEdit *searchBox() const { return m_search; }
     const Logos::Catalog *catalog() const { return m_catalog.get(); }
 
-    /// Opens @p url in Logos: with the command set in the panel's settings, or the desktop's
-    /// handler for https links (ref.ly then hands it to Logos, or to Logos on the web).
-    static void openLink(const QUrl &url);
+    /// Opens a book in Logos: with the command set in the panel's settings, else in the Logos
+    /// program beside the catalog (logosres: link, its own Wine), else through ref.ly in the browser.
+    void openBook(const QString &resourceId, const Logos::Reference *ref);
 
 Q_SIGNALS:
     void catalogLoaded();
