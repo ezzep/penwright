@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QProcessEnvironment>
 #include <QStandardPaths>
 #include <QTcpSocket>
 #include <QTimer>
@@ -15,6 +16,28 @@ LanguageToolServer &LanguageToolServer::instance()
 {
     static LanguageToolServer server;
     return server;
+}
+
+QString LanguageToolServer::classPath(const QString &serverJar, const QString &resourceDir)
+{
+    // The server jar alone isn't enough everywhere. Arch splits LanguageTool up: the jars sit
+    // side by side in /usr/share/java/languagetool (the server jar's manifest doesn't list
+    // them), and the rules and word lists live in /usr/share/languagetool. Put all of it on
+    // the class path, as Arch's own launcher does.
+    const QFileInfo info(serverJar);
+    const QDir dir = info.absoluteDir();
+    QStringList entries;
+    if (QFileInfo(resourceDir + QStringLiteral("/org/languagetool")).isDir())
+        entries << resourceDir;
+    entries << info.absoluteFilePath();
+    for (const QString &name : dir.entryList({QStringLiteral("*.jar")}, QDir::Files, QDir::Name)) {
+        const QString path = dir.filePath(name);
+        if (path != info.absoluteFilePath())
+            entries << path;
+    }
+    if (dir.exists(QStringLiteral("libs")))
+        entries << dir.filePath(QStringLiteral("libs")) + QStringLiteral("/*");
+    return entries.join(QLatin1Char(':'));
 }
 
 QStringList LanguageToolServer::launchCommand(int port)
@@ -34,11 +57,12 @@ QStringList LanguageToolServer::launchCommand(int port)
     if (!java.isEmpty()) {
         for (const QString &jar : std::as_const(jars)) {
             if (QFileInfo::exists(jar))
-                return {java, QStringLiteral("-cp"), jar, QStringLiteral("org.languagetool.server.HTTPServer"),
+                return {java, QStringLiteral("-cp"), classPath(jar), QStringLiteral("org.languagetool.server.HTTPServer"),
                         QStringLiteral("--port"), portArg};
         }
     }
-    // The packaged launcher script, which accepts --http to run as a server.
+    // The packaged launcher script, which accepts --http to run as a server. (Arch's script
+    // runs $JAVA_HOME/bin/java, so ensureRunning sets JAVA_HOME when it isn't set.)
     const QString launcher = QStandardPaths::findExecutable(QStringLiteral("languagetool"));
     if (!launcher.isEmpty())
         return {launcher, QStringLiteral("--http"), QStringLiteral("--port"), portArg};
@@ -82,6 +106,15 @@ void LanguageToolServer::ensureRunning(bool enabled, const QUrl &url)
     m_process = new QProcess(this);
     m_process->setProgram(command.first());
     m_process->setArguments(command.mid(1));
+    if (!qEnvironmentVariableIsSet("JAVA_HOME")) {
+        // Arch's launcher script runs $JAVA_HOME/bin/java.
+        const QString java = QStandardPaths::findExecutable(QStringLiteral("java"));
+        if (!java.isEmpty()) {
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("JAVA_HOME"), QFileInfo(QFileInfo(java).canonicalFilePath()).dir().absolutePath().chopped(4));
+            m_process->setProcessEnvironment(env);
+        }
+    }
     m_process->setProcessChannelMode(QProcess::MergedChannels);
     m_process->setStandardOutputFile(QProcess::nullDevice());
     // If Penwright dies, take the server with it.

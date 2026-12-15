@@ -15,7 +15,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed base-devel git cmake extra-cmake-modules \
             qt6-base qt6-svg kxmlgui ki18n kcoreaddons kconfigwidgets breeze-icons libreoffice-fresh libreoffice-fresh-sdk \
-            ttf-dejavu ttf-liberation mythes-en sqlite
+            ttf-dejavu ttf-liberation mythes-en sqlite languagetool
       - uses: actions/checkout@v4
       - name: Build and test with CMake
         run: |
