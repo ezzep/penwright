@@ -330,33 +330,53 @@ void LogosPanel::setOpenCommand()
     bool ok = false;
     const QString command = QInputDialog::getText(
         this, i18n("How to Open Books"),
-        i18n("Books open through ref.ly links. Leave this empty to open them with your web browser, "
-             "which hands them to Logos.\n\nOr give a command that opens a link in Logos, with {url} "
-             "for the link, for example:\nenv WINEPREFIX=%1/LogosBible10/data/wine64_bottle wine start {url}",
+        i18n("Leave this empty and Penwright opens books in the Logos program it finds next to your "
+             "catalog (run with its own Wine), or else in your web browser through ref.ly.\n\n"
+             "Or give your own command. {link} stands for the Logos link (logosres:...) and {url} "
+             "for the ref.ly web link, for example:\nenv WINEPREFIX=%1/.wine wine \"C:\\Program Files\\Logos\\Logos.exe\" {link}",
              QDir::homePath()),
         QLineEdit::Normal, QSettings().value(QLatin1String(kCommandKey)).toString(), &ok);
     if (ok)
         QSettings().setValue(QLatin1String(kCommandKey), command.trimmed());
 }
 
-void LogosPanel::openLink(const QUrl &url)
+void LogosPanel::openBook(const QString &resourceId, const Logos::Reference *ref)
 {
+    const QUrl url = Logos::linkFor(resourceId, ref);
+    const QString link = Logos::appLinkFor(resourceId, ref);
     const QString command = QSettings().value(QLatin1String(kCommandKey)).toString().trimmed();
-    if (command.isEmpty()) {
-        QDesktopServices::openUrl(url);
+    if (!command.isEmpty()) {
+        QStringList args = QProcess::splitCommand(command);
+        bool placed = false;
+        for (QString &a : args) {
+            if (a.contains(QLatin1String("{url}")) || a.contains(QLatin1String("{link}"))) {
+                a.replace(QLatin1String("{url}"), url.toString(QUrl::FullyEncoded));
+                a.replace(QLatin1String("{link}"), link);
+                placed = true;
+            }
+        }
+        if (!placed)
+            args << url.toString(QUrl::FullyEncoded);
+        const QString program = args.takeFirst();
+        QProcess::startDetached(program, args);
         return;
     }
-    QStringList args = QProcess::splitCommand(command);
-    bool placed = false;
-    for (QString &a : args)
-        if (a.contains(QLatin1String("{url}"))) {
-            a.replace(QLatin1String("{url}"), url.toString(QUrl::FullyEncoded));
-            placed = true;
-        }
-    if (!placed)
-        args << url.toString(QUrl::FullyEncoded);
-    const QString program = args.takeFirst();
-    QProcess::startDetached(program, args);
+    // Straight into the Logos program, when we can find it: works offline and skips the browser.
+    if (const auto app = Logos::findApp(catalogPath(), QStandardPaths::findExecutable(QStringLiteral("wine")))) {
+        const QStringList cmd = app->command(link);
+        QProcess process;
+        process.setProgram(cmd.first());
+        process.setArguments(cmd.mid(1));
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("WINEPREFIX"), app->prefix);
+        env.insert(QStringLiteral("WINEDEBUG"), QStringLiteral("-all"));
+        process.setProcessEnvironment(env);
+        process.setStandardOutputFile(QProcess::nullDevice());
+        process.setStandardErrorFile(QProcess::nullDevice());
+        if (process.startDetached())
+            return;
+    }
+    QDesktopServices::openUrl(url);
 }
 
 void LogosPanel::openItem(QTreeWidgetItem *item, bool atReference)
@@ -365,7 +385,7 @@ void LogosPanel::openItem(QTreeWidgetItem *item, bool atReference)
         return;
     const QString id = item->data(0, ResourceRole).toString();
     const Logos::Reference *ref = atReference && m_search->text().trimmed().isEmpty() ? currentReference() : nullptr;
-    openLink(Logos::linkFor(id, ref));
+    openBook(id, ref);
 }
 
 void LogosPanel::showItemMenu(const QPoint &pos)

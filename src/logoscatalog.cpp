@@ -614,11 +614,58 @@ QUrl linkFor(const QString &resourceId, const Reference *reference)
     return url;
 }
 
+QString appLinkFor(const QString &resourceId, const Reference *reference)
+{
+    // Same id as the ref.ly link: ref.ly/logosres/<id>?ref=<r> is logosres:<id>;ref=<r>.
+    QString id = resourceId;
+    if (id.startsWith(QLatin1String("LLS:"), Qt::CaseInsensitive))
+        id = id.mid(4);
+    QString link = QStringLiteral("logosres:") + id;
+    if (reference && reference->book)
+        link += QStringLiteral(";ref=") + reference->logosRef();
+    return link;
+}
+
+std::optional<LogosApp> findApp(const QString &catalogPath, const QString &pathWine)
+{
+    // .../<prefix>/drive_c/users/<user>/AppData/Local/<Logos>/Data/<account>/LibraryCatalog/catalog.db
+    const QString path = QFileInfo(catalogPath).absoluteFilePath();
+    const int driveC = path.indexOf(QLatin1String("/drive_c/"));
+    if (driveC < 0)
+        return std::nullopt;
+    QDir appDir = QFileInfo(path).absoluteDir(); // LibraryCatalog
+    for (int i = 0; i < 3; ++i)                    // <account>, Data, <Logos>
+        if (!appDir.cdUp())
+            return std::nullopt;
+    LogosApp app;
+    app.prefix = path.left(driveC);
+    for (const QString &name : {appDir.dirName() + QStringLiteral(".exe"), QStringLiteral("Logos.exe"), QStringLiteral("Verbum.exe")}) {
+        if (QFileInfo(appDir.filePath(name)).isFile()) {
+            app.exe = appDir.filePath(name);
+            break;
+        }
+    }
+    if (app.exe.isEmpty())
+        return std::nullopt;
+    // The FaithLife Community installer keeps its own Wine next to the prefix
+    // (<data>/bin/wine beside <data>/wine64_bottle). Running another Wine on that prefix
+    // could upgrade it, so use the installer's whenever it's there.
+    const QFileInfo own(QFileInfo(app.prefix).absolutePath() + QStringLiteral("/bin/wine"));
+    if (own.exists() && own.isExecutable())
+        app.wine = own.absoluteFilePath();
+    else
+        app.wine = pathWine;
+    if (app.wine.isEmpty())
+        return std::nullopt;
+    return app;
+}
+
 QStringList findCatalogs(const QString &homeDir)
 {
     const QString home = homeDir.isEmpty() ? QDir::homePath() : homeDir;
     // Wine prefixes where Logos is usually installed: plain Wine, the Linux installer
-    // from the FaithLife Community (~/LogosBible10/data/wine64_bottle), Bottles and Lutris.
+    // from the FaithLife Community (~/LogosBible10/data/wine64_bottle, or in newer versions
+    // ~/.local/share/FaithLife-Community/oudedetai/data/wine64_bottle), Bottles and Lutris.
     QStringList prefixes;
     if (homeDir.isEmpty()) {
         const QString env = qEnvironmentVariable("WINEPREFIX");
@@ -629,6 +676,7 @@ QStringList findCatalogs(const QString &homeDir)
     const QStringList prefixParents = {
         home,                                                          // ~/LogosBible10/data/wine64_bottle
         home + QStringLiteral("/.local/share/wineprefixes"),
+        home + QStringLiteral("/.local/share/FaithLife-Community"),   // oudedetai/data/wine64_bottle
         home + QStringLiteral("/.local/share/bottles/bottles"),
         home + QStringLiteral("/.var/app/com.usebottles.bottles/data/bottles/bottles"),
         home + QStringLiteral("/Games"),

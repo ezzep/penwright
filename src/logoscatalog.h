@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <optional>
+
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -97,6 +99,22 @@ private:
 
 /// The ref.ly link that opens @p resourceId in Logos, at @p reference when it has one.
 QUrl linkFor(const QString &resourceId, const Reference *reference = nullptr);
+
+/// The logosres: link that the Logos program itself takes on its command line
+/// ("logosres:esv;ref=Bible.Mt5.3"), for opening books without a web browser.
+QString appLinkFor(const QString &resourceId, const Reference *reference = nullptr);
+
+/// The Logos program under Wine that a catalog.db belongs to.
+struct LogosApp {
+    QString wine;   ///< the Wine to run it with (the installer's own Wine when it has one)
+    QString prefix; ///< the Wine prefix (the folder holding drive_c)
+    QString exe;    ///< Logos.exe (or Verbum.exe) inside the prefix
+    /// The command that opens @p link in Logos; WINEPREFIX must be set to prefix.
+    QStringList command(const QString &link) const { return {wine, exe, link}; }
+};
+/// Finds Logos.exe and the Wine to run it with from the path of its catalog.db.
+/// @p pathWine is the Wine on PATH, used when the install has no Wine of its own.
+std::optional<LogosApp> findApp(const QString &catalogPath, const QString &pathWine);
 
 /// catalog.db files found in the usual Wine prefixes, newest first. @p home is for tests.
 QStringList findCatalogs(const QString &home = {});

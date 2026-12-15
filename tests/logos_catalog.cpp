@@ -158,6 +158,49 @@ private Q_SLOTS:
                  QStringLiteral("https://ref.ly/logosres/NICNTMT?ref=Bible.Mt5.3"));
     }
 
+    void appLinks()
+    {
+        QCOMPARE(appLinkFor(QStringLiteral("LLS:NICNTMT")), QStringLiteral("logosres:NICNTMT"));
+        const Reference ref = findReferences(QStringLiteral("Mt 5:3")).first();
+        QCOMPARE(appLinkFor(QStringLiteral("esv"), &ref), QStringLiteral("logosres:esv;ref=Bible.Mt5.3"));
+    }
+
+    void findsLogosProgram()
+    {
+        QTemporaryDir home;
+        // The FaithLife Community installer: its own Wine beside the prefix.
+        const QString data = home.filePath(QStringLiteral(".local/share/FaithLife-Community/oudedetai/data"));
+        const QString logos = data + QStringLiteral("/wine64_bottle/drive_c/users/ezra/AppData/Local/Logos");
+        const QString catalog = logos + QStringLiteral("/Data/x1y2z3/LibraryCatalog/catalog.db");
+        makeCatalog(catalog, false);
+        QVERIFY(QDir().mkpath(data + QStringLiteral("/bin")));
+        for (const QString &file : {logos + QStringLiteral("/Logos.exe"), data + QStringLiteral("/bin/wine")}) {
+            QFile f(file);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.setPermissions(f.permissions() | QFileDevice::ExeOwner);
+        }
+        QCOMPARE(findCatalogs(home.path()), QStringList{catalog});
+        auto app = findApp(catalog, QStringLiteral("/usr/bin/wine"));
+        QVERIFY(app);
+        QCOMPARE(app->prefix, data + QStringLiteral("/wine64_bottle"));
+        QCOMPARE(app->exe, logos + QStringLiteral("/Logos.exe"));
+        QCOMPARE(app->wine, data + QStringLiteral("/bin/wine")); // never the system Wine on this prefix
+        QCOMPARE(app->command(QStringLiteral("logosres:esv")),
+                 (QStringList{data + QStringLiteral("/bin/wine"), logos + QStringLiteral("/Logos.exe"), QStringLiteral("logosres:esv")}));
+
+        // Plain Wine: no Wine of its own, so the one on PATH; none at all means no program.
+        const QString plain = home.filePath(QStringLiteral(".wine/drive_c/users/ezra/AppData/Local/Logos"));
+        const QString plainCatalog = plain + QStringLiteral("/Data/abc/LibraryCatalog/catalog.db");
+        makeCatalog(plainCatalog, false);
+        QVERIFY(!findApp(plainCatalog, QStringLiteral("/usr/bin/wine"))); // no Logos.exe yet
+        QFile exe(plain + QStringLiteral("/Logos.exe"));
+        QVERIFY(exe.open(QIODevice::WriteOnly));
+        exe.close();
+        QCOMPARE(findApp(plainCatalog, QStringLiteral("/usr/bin/wine"))->wine, QStringLiteral("/usr/bin/wine"));
+        QVERIFY(!findApp(plainCatalog, QString()));
+        QVERIFY(!findApp(home.filePath(QStringLiteral("catalog.db")), QStringLiteral("/usr/bin/wine")));
+    }
+
     void catalogMatchesByMetadata()
     {
         QTemporaryDir dir;
@@ -231,6 +274,38 @@ private Q_SLOTS:
         makeCatalog(installer, false);
         QCOMPARE(findCatalogs(home.path()), (QStringList{installer, plainWine}));
         QVERIFY(findCatalogs(home.filePath(QStringLiteral("nowhere"))).isEmpty());
+    }
+
+    void panelOpensBooksInTheLogosProgram()
+    {
+        // A pretend installer layout whose "wine" writes down how it was run.
+        QTemporaryDir home;
+        const QString data = home.filePath(QStringLiteral("oudedetai/data"));
+        const QString logos = data + QStringLiteral("/wine64_bottle/drive_c/users/ezra/AppData/Local/Logos");
+        const QString catalog = logos + QStringLiteral("/Data/x1y2z3/LibraryCatalog/catalog.db");
+        makeCatalog(catalog, false);
+        QVERIFY(QDir().mkpath(data + QStringLiteral("/bin")));
+        QFile exe(logos + QStringLiteral("/Logos.exe"));
+        QVERIFY(exe.open(QIODevice::WriteOnly));
+        exe.close();
+        const QString log = home.filePath(QStringLiteral("ran.txt"));
+        QFile wine(data + QStringLiteral("/bin/wine"));
+        QVERIFY(wine.open(QIODevice::WriteOnly));
+        wine.write(QStringLiteral("#!/bin/sh\necho \"$WINEPREFIX\" > '%1.tmp'\nfor a in \"$@\"; do echo \"$a\" >> '%1.tmp'; done\nmv '%1.tmp' '%1'\n").arg(log).toUtf8());
+        wine.close();
+        wine.setPermissions(wine.permissions() | QFileDevice::ExeOwner);
+
+        QSettings().setValue(QStringLiteral("Logos/catalogPath"), catalog);
+        QSettings().remove(QStringLiteral("Logos/openCommand"));
+        LogosPanel panel;
+        const Reference ref = findReferences(QStringLiteral("Mt 5:3")).first();
+        panel.openBook(QStringLiteral("LLS:ESV"), &ref);
+        QVERIFY(QTest::qWaitFor([&] { return QFileInfo::exists(log); }, 10000));
+        QFile ran(log);
+        QVERIFY(ran.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(ran.readAll()).trimmed().split(QLatin1Char('\n')),
+                 (QStringList{data + QStringLiteral("/wine64_bottle"), logos + QStringLiteral("/Logos.exe"),
+                              QStringLiteral("logosres:ESV;ref=Bible.Mt5.3")}));
     }
 
     void panelFollowsTheDocument()
