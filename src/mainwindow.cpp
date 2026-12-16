@@ -3,6 +3,8 @@
 #include "actionlayout.h"
 #include "convertdialog.h"
 #include "documentoutline.h"
+#include "documentprinter.h"
+#include "findreplacebar.h"
 #include "documentview.h"
 #include "infobox.h"
 #include "logospanel.h"
@@ -61,6 +63,10 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QWindow>
+#include <QPrintDialog>
+#include <QPrintPreviewDialog>
+#include <QPaintEngine>
+#include <QPrinter>
 #include <cmath>
 
 #ifdef HAVE_KF6
@@ -109,7 +115,10 @@ MainWindow::MainWindow(QWidget *parent)
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(0);
     column->addWidget(m_outline->tabBar());
+    m_findBar = new FindReplaceBar(central);
+    column->addWidget(m_findBar);
     column->addWidget(m_view, 1);
+    connect(m_findBar, &FindReplaceBar::closed, m_view, [this] { m_view->setFocus(); });
     setCentralWidget(central);
     connect(m_outline, &DocumentOutline::aboutToJump, m_view, &DocumentView::bringNextCursorToTop);
     connect(m_outline, &DocumentOutline::jumped, m_view, [this] { m_view->setFocus(); });
@@ -256,6 +265,10 @@ void MainWindow::setupActions()
               QKeySequence::SaveAs, [this] { saveAs(); });
     addAction(QStringLiteral("file_export_pdf"), i18n("&Export as PDF…"), QStringLiteral("document-export"),
               QKeySequence(), [this] { exportPdf(); });
+    addAction(QStringLiteral("file_print"), i18n("&Print…"), QStringLiteral("document-print"),
+              QKeySequence::Print, [this] { print(); });
+    addAction(QStringLiteral("file_print_preview"), i18n("Print Pre&view…"), QStringLiteral("document-print-preview"),
+              QKeySequence(), [this] { printPreview(); });
     addAction(QStringLiteral("file_convert_batch"), i18n("Con&vert Word Pro Files…"), QStringLiteral("document-save-all"),
               QKeySequence(), [] { showConvertDialog(); });
     addAction(QStringLiteral("file_close"), i18n("&Close"), QStringLiteral("document-close"),
@@ -275,6 +288,15 @@ void MainWindow::setupActions()
               QKeySequence::Paste, [this] { paste(); });
     addAction(QStringLiteral("edit_select_all"), i18n("Select &All"), QStringLiteral("edit-select-all"),
               QKeySequence::SelectAll, [this] { if (m_doc) m_doc->uno(".uno:SelectAll"); });
+
+    addAction(QStringLiteral("edit_find"), i18n("&Find…"), QStringLiteral("edit-find"),
+              QKeySequence::Find, [this] { showFindReplace(false); });
+    addAction(QStringLiteral("edit_replace"), i18n("Find && &Replace…"), QStringLiteral("edit-find-replace"),
+              QKeySequence(Qt::CTRL | Qt::Key_H), [this] { showFindReplace(true); });
+    addAction(QStringLiteral("edit_find_next"), i18n("Find &Next"), QStringLiteral("go-down-search"),
+              QKeySequence(Qt::Key_F3), [this] { m_findBar->findNext(); });
+    addAction(QStringLiteral("edit_find_previous"), i18n("Find Pre&vious"), QStringLiteral("go-up-search"),
+              QKeySequence(Qt::SHIFT | Qt::Key_F3), [this] { m_findBar->findPrevious(); });
 
     addAction(QStringLiteral("view_zoom_in"), i18n("Zoom &In"), QStringLiteral("zoom-in"),
               QKeySequence::ZoomIn, [this] { m_view->zoomIn(); });
@@ -537,6 +559,7 @@ bool MainWindow::load(const QString &path)
     m_infoBox->setDocument(nullptr);
     m_outline->setDocument(nullptr);
     m_logos->setDocument(nullptr);
+    m_findBar->setDocument(nullptr);
     m_doc = std::move(doc);
     m_view->setDocument(m_doc.get());
     connect(m_doc.get(), &LokDocument::stateChanged, this, &MainWindow::onStateChanged);
@@ -557,6 +580,7 @@ bool MainWindow::load(const QString &path)
     m_infoBox->setDocument(m_doc.get());
     m_outline->setDocument(m_doc.get());
     m_logos->setDocument(m_doc.get());
+    m_findBar->setDocument(m_doc.get());
     setProperty("sourcePath", path.isEmpty() ? QString() : QFileInfo(path).absoluteFilePath());
     setProperty("readOnly", readOnly);
     if (readOnly)
@@ -847,6 +871,105 @@ void MainWindow::exportPdf()
     if (!path.endsWith(QLatin1String(".pdf"), Qt::CaseInsensitive))
         path += QStringLiteral(".pdf");
     writeTo(path, QStringLiteral("pdf"), false);
+}
+
+int MainWindow::currentPage() const
+{
+    // "Page 2 of 5" (the words depend on LibreOffice's language).
+    static const QRegularExpression number(QStringLiteral("(\\d+)"));
+    const auto m = number.match(m_doc ? m_doc->state(QStringLiteral(".uno:StatePageNumber")) : QString());
+    return m.hasMatch() ? m.captured(1).toInt() : 1;
+}
+
+void MainWindow::print()
+{
+    if (!m_doc)
+        return;
+    DocumentPrinter pages;
+    QString error;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const bool ready = pages.prepare(m_doc.get(), &error);
+    QApplication::restoreOverrideCursor();
+    if (!ready) {
+        QMessageBox::warning(this, i18n("Could Not Print"), error);
+        return;
+    }
+    QPrinter printer(QPrinter::HighResolution);
+    printer.setDocName(windowTitle().remove(QStringLiteral("[*]")).section(QStringLiteral(" — "), 0, 0));
+    pages.setUpPrinter(&printer);
+    QPrintDialog dialog(&printer, this);
+    dialog.setWindowTitle(i18n("Print"));
+    dialog.setOption(QAbstractPrintDialog::PrintCurrentPage, true);
+    dialog.setOption(QAbstractPrintDialog::PrintSelection, false);
+    dialog.setMinMax(1, pages.pageCount());
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    QString printError;
+    const bool ok = sendToPrinter(pages, &printer, currentPage(), &printError);
+    QApplication::restoreOverrideCursor();
+    if (!ok)
+        QMessageBox::warning(this, i18n("Could Not Print"), printError);
+}
+
+bool MainWindow::sendToPrinter(const DocumentPrinter &pages, QPrinter *printer, int page, QString *error)
+{
+    // A printer gets the engine's own PDF through CUPS, real fonts and all. Printing to a
+    // file, or a system without `lp`, draws the pages through Qt instead.
+    bool usedLp = false;
+    bool ok = pages.sendToPrinter(printer, page, &usedLp, error);
+    if (!ok && !usedLp) {
+        ok = pages.print(printer, page);
+        if (!ok)
+            *error = i18n("The printer could not be started.");
+    }
+    if (ok && printer->outputFormat() == QPrinter::PdfFormat)
+        statusBar()->showMessage(i18n("Printed to %1.", printer->outputFileName()), 5000);
+    else if (ok)
+        statusBar()->showMessage(i18n("Sent to %1.", printer->printerName().isEmpty() ? i18n("the printer") : printer->printerName()), 5000);
+    return ok;
+}
+
+void MainWindow::printPreview()
+{
+    if (!m_doc)
+        return;
+    DocumentPrinter pages;
+    QString error;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const bool ready = pages.prepare(m_doc.get(), &error);
+    QApplication::restoreOverrideCursor();
+    if (!ready) {
+        QMessageBox::warning(this, i18n("Could Not Preview"), error);
+        return;
+    }
+    QPrinter printer(QPrinter::HighResolution);
+    printer.setDocName(windowTitle().remove(QStringLiteral("[*]")).section(QStringLiteral(" — "), 0, 0));
+    pages.setUpPrinter(&printer);
+    const int current = currentPage();
+    QPrintPreviewDialog preview(&printer, this);
+    preview.setWindowTitle(i18n("Print Preview"));
+    connect(&preview, &QPrintPreviewDialog::paintRequested, this, [this, &pages, current](QPrinter *p) {
+        // The preview draws into a picture; its Print button asks again with the real printer.
+        if (p->paintEngine() && p->paintEngine()->type() == QPaintEngine::Picture) {
+            pages.print(p, current);
+            return;
+        }
+        QString error;
+        if (!sendToPrinter(pages, p, current, &error))
+            QMessageBox::warning(this, i18n("Could Not Print"), error);
+    });
+    preview.resize(qMax(900, width() * 4 / 5), qMax(700, height() * 9 / 10));
+    preview.exec();
+}
+
+void MainWindow::showFindReplace(bool replace)
+{
+    const QString selected = m_doc ? QString::fromUtf8(m_doc->selection("text/plain;charset=utf-8")) : QString();
+    if (replace)
+        m_findBar->showReplace(selected);
+    else
+        m_findBar->showFind(selected);
 }
 
 bool MainWindow::maybeSave()

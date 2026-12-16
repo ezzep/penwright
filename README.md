@@ -12,6 +12,21 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
+Find & Replace and Print (0.7.0):
+
+- **Edit > Find & Replace** (Ctrl+F, or Ctrl+H to start in the replace box) opens a bar above
+  the page, as in Word Pro: type what to find and press Enter for the next match (Shift+Enter
+  or the up arrow for the previous one), then **Replace** or **Replace All**. Replace All says
+  how many it changed, and Undo puts them all back in one step. **Options** has Match case,
+  Whole words only and Regular expressions. F3 and Shift+F3 find again with the bar closed.
+  Esc or **Done** closes the bar.
+- **File > Print** (Ctrl+P) shows the printer dialog: printer, copies, two-sided, color, paper,
+  all pages, a range or the current page. The printer gets the same PDF that Export as PDF
+  writes, through CUPS, so fonts and layout come out exactly as on screen (and a dark theme
+  still prints black on white). Without CUPS's `lp` command, pages are drawn through Qt.
+- **File > Print Preview** shows every page as it will print, one or two at a time or all
+  side by side, with a Print button.
+
 Logos library panel (0.6.0):
 
 - **View > Show Logos Library** (Ctrl+Shift+L) opens a panel of books from your Logos Bible
@@ -164,12 +179,15 @@ runs fine while LibreOffice itself is open.
 | `src/convertdialog.*` | File > Convert Word Pro Files |
 | `src/logoscatalog.*` | Bible references, reading Logos's catalog.db, matching books, ref.ly links |
 | `src/logospanel.*` | The Logos Library panel |
+| `src/findreplacebar.*` | The Find & Replace bar |
+| `src/documentprinter.*` | Print and Print Preview (PDF from the engine, CUPS, Poppler) |
 | `src/mainwindow.*` | Window, actions, status bar, focus mode, open and save |
 | `src/penwrightui.rc` | Menus and toolbar, shared by the KDE and plain Qt builds |
 | `tests/engine_smoke.cpp` | Opens, types, formats, renders, saves and reopens documents |
 | `tests/engine_gui_smoke.cpp` | The same engine inside a Qt GUI application |
 | `tests/writing_tools.cpp` | Spelling, word lists, grammar (with a stand-in server) and thesaurus |
 | `tests/themes.cpp` | Profile settings, the themes and dark pages |
+| `tests/find_print.cpp` | Find & Replace in the real window, printing and the print options |
 | `tests/logos_catalog.cpp` | References, catalog reading and matching (with a stand-in catalog), the panel |
 | `data/hunspell/` | SCOWL en_US-large dictionary (see its README for the license) |
 | `data/wordlists/biblical-en.txt` | The biblical word list |

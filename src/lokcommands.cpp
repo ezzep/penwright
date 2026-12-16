@@ -187,6 +187,30 @@ QString exactParagraphPattern(const QString &text)
     return QLatin1Char('^') + escaped + QLatin1Char('$');
 }
 
+QByteArray searchArgs(const SearchOptions &options, SearchCommand command)
+{
+    // Values from LibreOffice's API: SvxSearchCmd, util::SearchFlags (LEV_RELAXED 0x10000,
+    // NORM_WORD_ONLY 0x10), TransliterationFlags (IGNORE_CASE 0x100) and SearchAlgorithms2
+    // (ABSOLUTE 1, REGEXP 2).
+    const int flags = 0x10000 | (options.wholeWords ? 0x10 : 0);
+    const int transliterate = options.matchCase ? 0 : 0x100;
+    return UnoArgs::build({UnoArgs::string(QStringLiteral("SearchItem.SearchString"), options.text),
+                           UnoArgs::string(QStringLiteral("SearchItem.ReplaceString"), options.replacement),
+                           UnoArgs::boolean(QStringLiteral("SearchItem.Backward"), options.backward),
+                           UnoArgs::longValue(QStringLiteral("SearchItem.Command"), int(command)),
+                           UnoArgs::longValue(QStringLiteral("SearchItem.SearchFlags"), flags),
+                           UnoArgs::longValue(QStringLiteral("SearchItem.TransliterateFlags"), transliterate),
+                           UnoArgs::shortValue(QStringLiteral("SearchItem.AlgorithmType"), options.regularExpression ? 1 : 0),
+                           UnoArgs::shortValue(QStringLiteral("SearchItem.AlgorithmType2"), options.regularExpression ? 2 : 1)});
+}
+
+void search(LokDocument *doc, const SearchOptions &options, SearchCommand command)
+{
+    if (!doc || options.text.isEmpty())
+        return;
+    doc->uno(".uno:ExecuteSearch", searchArgs(options, command));
+}
+
 void jumpToParagraph(LokDocument *doc, const QString &text, int occurrence)
 {
     if (!doc || text.isEmpty())

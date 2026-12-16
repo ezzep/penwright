@@ -79,6 +79,10 @@ Q_SIGNALS:
     /// The engine wants a context menu shown (after a right-click). @p menu is its item tree:
     /// objects with "text", "type" (command, menu, separator), "command", "enabled" and "menu".
     void contextMenuRequested(const QJsonArray &menu);
+    /// A search found nothing (the engine wraps around the document by itself first).
+    void searchNotFound(const QString &searchString);
+    /// A search found @p count matches (1 for "find next", all of them for "find all").
+    void searchFound(const QString &searchString, int count, bool all);
 
 private:
     explicit LokDocument(lok::Document *doc);
