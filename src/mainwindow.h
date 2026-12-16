@@ -15,12 +15,15 @@ using MainWindowBase = QMainWindow;
 #include <memory>
 
 class DocumentOutline;
+class DocumentPrinter;
 class DocumentView;
+class FindReplaceBar;
 class InfoBox;
 class LogosPanel;
 class LokDocument;
 class PickerButton;
 class QAction;
+class QPrinter;
 class QJsonArray;
 class QDockWidget;
 class QLabel;
@@ -49,6 +52,10 @@ public Q_SLOTS:
     bool save();
     bool saveAs();
     void exportPdf();
+    void print();
+    void printPreview();
+    /// Opens the Find & Replace bar; with @p replace the replacement field gets the focus.
+    void showFindReplace(bool replace = false);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -83,9 +90,14 @@ private:
     void showWritingToolsSettings();
     void updateGrammarStatus();
     void applyTheme();
+    /// The page the cursor is on (1-based), from the status bar's page state.
+    int currentPage() const;
+    /// Prints @p pages on @p printer (CUPS first, then drawing through Qt) and says so in the status bar.
+    bool sendToPrinter(const DocumentPrinter &pages, QPrinter *printer, int page, QString *error);
 
     std::unique_ptr<LokDocument> m_doc;
     DocumentView *m_view = nullptr;
+    FindReplaceBar *m_findBar = nullptr;
     QString m_path;
     bool m_modified = false;
     QHash<QString, QAction *> m_actions;

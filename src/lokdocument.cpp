@@ -340,6 +340,18 @@ void LokDocument::handleCallback(int type, const QByteArray &payload)
             Q_EMIT contextMenuRequested(menu);
         break;
     }
+    case LOK_CALLBACK_SEARCH_NOT_FOUND:
+        Q_EMIT searchNotFound(QString::fromUtf8(payload));
+        break;
+    case LOK_CALLBACK_SEARCH_RESULT_SELECTION: {
+        const QJsonObject obj = QJsonDocument::fromJson(payload).object();
+        // LibreOffice writes highlightAll as a string ("true"); accept a real boolean too.
+        const QJsonValue all = obj.value(QStringLiteral("highlightAll"));
+        Q_EMIT searchFound(obj.value(QStringLiteral("searchString")).toString(),
+                           obj.value(QStringLiteral("searchResultSelection")).toArray().size(),
+                           all.toBool() || all.toString() == QLatin1String("true"));
+        break;
+    }
     case LOK_CALLBACK_CONTEXT_CHANGED: {
         const QJsonObject obj = QJsonDocument::fromJson(payload).object();
         Q_EMIT contextChanged(obj.value(QStringLiteral("context")).toString());

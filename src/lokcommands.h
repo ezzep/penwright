@@ -55,6 +55,23 @@ void jumpToParagraph(LokDocument *doc, const QString &text, int occurrence = 0);
 /// ICU regular expression matching exactly @p text.
 QString exactParagraphPattern(const QString &text);
 
+// Find & Replace
+struct SearchOptions {
+    QString text;
+    QString replacement;
+    bool matchCase = false;
+    bool wholeWords = false;
+    bool regularExpression = false;
+    bool backward = false;
+};
+enum class SearchCommand { Find = 0, FindAll = 1, Replace = 2, ReplaceAll = 3 };
+/// The arguments of .uno:ExecuteSearch for @p options.
+QByteArray searchArgs(const SearchOptions &options, SearchCommand command);
+/// Runs a search. The engine wraps around the end of the document by itself and answers
+/// with LokDocument::searchFound or LokDocument::searchNotFound. "Replace" replaces the
+/// current match (if the selection is one) and then finds the next.
+void search(LokDocument *doc, const SearchOptions &options, SearchCommand command);
+
 // Context menus and writing tools
 /// The engine's context menu with what Penwright can't do taken out: disabled items,
 /// items that open LibreOffice dialogs (there are none in Penwright), and the separators

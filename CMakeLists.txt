@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(penwright VERSION 0.6.4 LANGUAGES CXX)
+project(penwright VERSION 0.7.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,7 +11,10 @@ option(BUILD_TESTING "Build the engine smoke test" ON)
 set(LIBREOFFICE_PROGRAM_DIR "/usr/lib/libreoffice/program" CACHE PATH
     "Directory holding the LibreOffice program files (libmergedlo.so)")
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network PrintSupport)
+# Printing draws the engine's PDF export with Poppler (Arch: poppler-qt6, Debian/Ubuntu: libpoppler-qt6-dev).
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(POPPLER_QT6 REQUIRED IMPORTED_TARGET poppler-qt6)
 
 set(HAVE_KF6 OFF)
 if(WITH_KF6)
@@ -87,9 +90,11 @@ add_executable(penwright
     src/shortcutsdialog.cpp
     src/convertdialog.cpp
     src/logospanel.cpp
+    src/findreplacebar.cpp
+    src/documentprinter.cpp
     src/penwright.qrc
 )
-target_link_libraries(penwright PRIVATE penwright_engine Qt6::Widgets Qt6::Network)
+target_link_libraries(penwright PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6)
 if(HAVE_KF6)
     target_compile_definitions(penwright PRIVATE HAVE_KF6=1)
     target_link_libraries(penwright PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
@@ -152,14 +157,27 @@ if(BUILD_TESTING)
     add_executable(typing tests/typing.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
-        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/penwright.qrc)
-    target_link_libraries(typing PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::Test)
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp
+        src/penwright.qrc)
+    target_link_libraries(typing PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
         target_compile_definitions(typing PRIVATE HAVE_KF6=1)
         target_link_libraries(typing PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
     endif()
     add_test(NAME typing COMMAND typing)
     set_tests_properties(typing PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+    add_executable(find_print tests/find_print.cpp
+        src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
+        src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp
+        src/penwright.qrc)
+    target_link_libraries(find_print PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
+    if(HAVE_KF6)
+        target_compile_definitions(find_print PRIVATE HAVE_KF6=1)
+        target_link_libraries(find_print PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
+    endif()
+    add_test(NAME find_print COMMAND find_print)
+    set_tests_properties(find_print PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
     add_executable(logos_catalog tests/logos_catalog.cpp src/logospanel.cpp)
     target_link_libraries(logos_catalog PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
     if(HAVE_KF6)
