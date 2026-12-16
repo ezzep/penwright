@@ -64,6 +64,7 @@ private:
     void showItemMenu(const QPoint &pos);
     QString catalogPath() const;
     const Logos::Reference *currentReference() const;
+    const Logos::Reference *referenceToOpen(Logos::Reference &storage) const;
 
     QPointer<LokDocument> m_doc;
     std::unique_ptr<Logos::Catalog> m_catalog;

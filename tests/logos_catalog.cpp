@@ -306,6 +306,21 @@ private Q_SLOTS:
         QCOMPARE(QString::fromUtf8(ran.readAll()).trimmed().split(QLatin1Char('\n')),
                  (QStringList{data + QStringLiteral("/wine64_bottle"), logos + QStringLiteral("/Logos.exe"),
                               QStringLiteral("logosres:ESV;ref=Bible.Mt5.3")}));
+
+        // Double-clicking a book found by typing a reference in the search box opens it there.
+        ran.close();
+        QVERIFY(QFile::remove(log));
+        QSignalSpy loaded(&panel, &LogosPanel::catalogLoaded);
+        panel.resize(360, 500);
+        panel.show();
+        QVERIFY(loaded.wait(10000));
+        panel.searchBox()->setText(QStringLiteral("Matthew 5:3"));
+        QVERIFY(QTest::qWaitFor([&] { return panel.results()->topLevelItemCount() > 0; }, 5000));
+        Q_EMIT panel.results()->itemActivated(panel.results()->topLevelItem(0), 0);
+        QVERIFY(QTest::qWaitFor([&] { return QFileInfo::exists(log); }, 10000));
+        QVERIFY(ran.open(QIODevice::ReadOnly));
+        const QString opened = QString::fromUtf8(ran.readAll()).trimmed().split(QLatin1Char('\n')).last();
+        QVERIFY2(opened.endsWith(QLatin1String(";ref=Bible.Mt5.3")), qPrintable(opened));
     }
 
     void panelFollowsTheDocument()

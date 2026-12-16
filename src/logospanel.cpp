@@ -379,13 +379,27 @@ void LogosPanel::openBook(const QString &resourceId, const Logos::Reference *ref
     QDesktopServices::openUrl(url);
 }
 
+const Logos::Reference *LogosPanel::referenceToOpen(Logos::Reference &storage) const
+{
+    // A reference typed in the search box ("Matthew 5:3") wins; otherwise the one the
+    // document is about.
+    const QString query = m_search->text().trimmed();
+    if (query.isEmpty())
+        return currentReference();
+    const QVector<Logos::Reference> refs = Logos::findReferences(query);
+    if (refs.isEmpty() || !refs.first().book)
+        return nullptr;
+    storage = refs.first();
+    return &storage;
+}
+
 void LogosPanel::openItem(QTreeWidgetItem *item, bool atReference)
 {
     if (!item)
         return;
     const QString id = item->data(0, ResourceRole).toString();
-    const Logos::Reference *ref = atReference && m_search->text().trimmed().isEmpty() ? currentReference() : nullptr;
-    openBook(id, ref);
+    Logos::Reference storage;
+    openBook(id, atReference ? referenceToOpen(storage) : nullptr);
 }
 
 void LogosPanel::showItemMenu(const QPoint &pos)
@@ -394,7 +408,8 @@ void LogosPanel::showItemMenu(const QPoint &pos)
     if (!item)
         return;
     const QString id = item->data(0, ResourceRole).toString();
-    const Logos::Reference *ref = m_search->text().trimmed().isEmpty() ? currentReference() : nullptr;
+    Logos::Reference storage;
+    const Logos::Reference *ref = referenceToOpen(storage);
     QMenu menu(this);
     if (ref)
         menu.addAction(i18n("Open at %1", ref->display()), this, [this, item] { openItem(item, true); });
