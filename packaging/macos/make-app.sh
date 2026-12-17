@@ -2,10 +2,10 @@
 # Makes the Mac installer: a self-contained Penwright.app (Qt, Poppler, the Breeze icons and
 # a whole LibreOffice inside it) on a .dmg disk image with a shortcut to Applications.
 #
-#   packaging/macos/make-app.sh BUILD_DIR LIBREOFFICE_APP BREEZE_ICONS_SRC OUTPUT_DMG [EXTRA_LIB_DIR]
+#   packaging/macos/make-app.sh BUILD_DIR LIBREOFFICE_APP ICONS_DIR OUTPUT_DMG [EXTRA_LIB_DIR]
 #
 # BUILD_DIR holds the built Penwright.app, LIBREOFFICE_APP is an installed LibreOffice.app,
-# BREEZE_ICONS_SRC a checkout of KDE's breeze-icons, EXTRA_LIB_DIR where our own Poppler
+# ICONS_DIR an installed icons folder holding breeze and breeze-dark (share/icons), EXTRA_LIB_DIR where our own Poppler
 # build lives (for macdeployqt). The app is signed "ad hoc" (no Apple Developer account),
 # so the first launch needs the steps in "How to open Penwright.txt".
 set -euo pipefail
@@ -40,12 +40,10 @@ iconutil -c icns "$iconset" -o "$res/penwright.icns"
 rm -rf "$iconset"
 
 echo "== Breeze icons (light and dark)"
-# The source tree keeps the light set in icons/ and the dark one in icons-dark/.
-test -f "$breeze/icons/index.theme"
-ditto "$breeze/icons" "$res/icons/breeze"
-if [ -d "$breeze/icons-dark" ]; then
-    ditto "$breeze/icons-dark" "$res/icons/breeze-dark"
-fi
+for theme in breeze breeze-dark; do
+    test -f "$breeze/$theme/index.theme"
+    ditto "$breeze/$theme" "$res/icons/$theme"
+done
 # Drop links that point nowhere (the build normally generates some sizes); codesign rejects them.
 find "$res/icons" -type l ! -exec test -e {} \; -delete
 

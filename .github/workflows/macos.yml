@@ -27,7 +27,7 @@ jobs:
 
       - name: Install Qt, build tools and LibreOffice
         run: |
-          brew install qtbase qtsvg qttools cmake pkgconf librsvg \
+          brew install qtbase qtsvg qttools cmake pkgconf librsvg extra-cmake-modules \
             freetype fontconfig jpeg-turbo libpng libtiff little-cms2 openjpeg
           brew install --cask libreoffice
           echo "QT_PREFIX=$(brew --prefix qtbase)" >> "$GITHUB_ENV"
@@ -92,10 +92,16 @@ jobs:
       - name: Make Penwright.dmg
         if: success() || failure()
         run: |
+          # Breeze icons, installed the way KDE does it (makes index.theme and the dark set).
           git clone --depth 1 https://github.com/KDE/breeze-icons.git "$RUNNER_TEMP/breeze-icons"
+          cmake -S "$RUNNER_TEMP/breeze-icons" -B "$RUNNER_TEMP/breeze-build" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$QT_PREFIX;$(brew --prefix)" -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/breeze" \
+            -DWITH_ICON_GENERATION=OFF -DWITH_ICONS_LIBRARY=OFF -DBINARY_ICONS_RESOURCE=OFF -DBUILD_TESTING=OFF
+          cmake --build "$RUNNER_TEMP/breeze-build" -j"$(sysctl -n hw.ncpu)"
+          cmake --install "$RUNNER_TEMP/breeze-build"
           version=$(sed -n 's/^project(penwright VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           mkdir -p dist
-          packaging/macos/make-app.sh build /Applications/LibreOffice.app "$RUNNER_TEMP/breeze-icons" \
+          packaging/macos/make-app.sh build /Applications/LibreOffice.app "$RUNNER_TEMP/breeze/share/icons" \
             "dist/Penwright-$version-mac-apple-silicon.dmg" "$RUNNER_TEMP/poppler/lib"
 
       - name: Check the packaged app on its own
