@@ -75,4 +75,5 @@ for dll in vcruntime140.dll vcruntime140_1.dll msvcp140.dll msvcp140_1.dll msvcp
 done
 
 cp "$src/LICENSE" "$stage/LICENSE.txt"
-du -sh "$stage" "$stage/libreoffice" "$bin"
+du -sh "$stage"
+du -sh "$stage"/* "$stage"/libreoffice/* "$stage"/libreoffice/program/* "$stage"/libreoffice/share/* 2>/dev/null | sort -h | tail -n 40
