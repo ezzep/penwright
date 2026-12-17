@@ -11,6 +11,7 @@
 #include <QCommandLineParser>
 #include <QFileInfo>
 #include <QIcon>
+#include <QResource>
 #include <QMessageBox>
 #include <cstdio>
 #include <cstdlib>
@@ -51,10 +52,18 @@ int main(int argc, char **argv)
 
     QApplication app(argc, argv);
 #ifdef Q_OS_WIN
-    // Windows has no icon themes of its own: the installer brings Breeze in share\icons.
-    QIcon::setThemeSearchPaths(QIcon::themeSearchPaths()
-                               << QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../share/icons"))
-                               << QCoreApplication::applicationDirPath() + QStringLiteral("/share/icons"));
+    // Windows has no icon themes of its own: the installer brings Breeze in share\icons,
+    // as folders or as compiled resources (mounted where Qt looks, under :/icons).
+    {
+        const QString icons = QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../share/icons"));
+        for (const QString &theme : {QStringLiteral("breeze"), QStringLiteral("breeze-dark")}) {
+            const QString rcc = icons + (theme == QLatin1String("breeze") ? QStringLiteral("/breeze-icons.rcc")
+                                                                           : QStringLiteral("/breeze-icons-dark.rcc"));
+            if (QFileInfo::exists(rcc))
+                QResource::registerResource(rcc, QStringLiteral("/icons/") + theme);
+        }
+        QIcon::setThemeSearchPaths(QIcon::themeSearchPaths() << QStringLiteral(":/icons") << icons);
+    }
 #endif
     // Outside Plasma there may be no icon theme set; prefer Breeze when it's installed.
     bool haveBreeze = false;

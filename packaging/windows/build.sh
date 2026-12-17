@@ -43,14 +43,23 @@ copy_deps() {
 }
 copy_deps
 
-# The Breeze icon theme (Windows has no icon themes of its own).
+# The Breeze icon theme (Windows has no icon themes of its own). MSYS2 may ship it as
+# folders or as compiled resource files (breeze-icons.rcc); Penwright loads either.
 mkdir -p "$stage/share/icons"
+pacman -Ql mingw-w64-ucrt-x86_64-breeze-icons | grep -E 'index\.theme$|\.rcc$' || true
+found_icons=0
+while read -r rcc; do
+    cp "$rcc" "$stage/share/icons/" && found_icons=1
+done < <(pacman -Qlq mingw-w64-ucrt-x86_64-breeze-icons | grep -E '/breeze-icons(-dark)?\.rcc$' || true)
 for theme in breeze breeze-dark; do
-    if [ -d "/ucrt64/share/icons/$theme" ]; then
-        cp -rL "/ucrt64/share/icons/$theme" "$stage/share/icons/"
+    index=$(pacman -Qlq mingw-w64-ucrt-x86_64-breeze-icons | grep -E "/icons/$theme/index\.theme$" | head -n 1 || true)
+    if [ -n "$index" ] && [ "$found_icons" = 0 ]; then
+        cp -rL "$(dirname "$index")" "$stage/share/icons/"
     fi
 done
-[ -f "$stage/share/icons/breeze/index.theme" ] || { echo "Breeze icons missing"; exit 1; }
+ls "$stage/share/icons"
+[ -f "$stage/share/icons/breeze/index.theme" ] || [ -f "$stage/share/icons/breeze-icons.rcc" ] \
+    || { echo "Breeze icons missing"; exit 1; }
 
 # LibreOffice, the engine, as its own folder beside bin/.
 cp -r "$(dirname "$lo_program")" "$stage/libreoffice"

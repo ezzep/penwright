@@ -47,9 +47,9 @@ jobs:
           echo "url=$base/$version/win/x86_64/LibreOffice_${version}_Win_x86-64.msi" >> "$GITHUB_OUTPUT"
           echo "LibreOffice $version"
 
-      - name: Cache the unpacked LibreOffice
+      - name: Restore the unpacked LibreOffice
         id: lo-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: D:\lo
           key: libreoffice-${{ steps.lo.outputs.version }}-admin
@@ -62,6 +62,13 @@ jobs:
           $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/a', 'D:\lo.msi', '/qn', 'TARGETDIR=D:\lo', '/L*v', 'D:\lo-msi.log'
           if ($p.ExitCode -ne 0) { Get-Content D:\lo-msi.log -Tail 50; exit $p.ExitCode }
           Remove-Item D:\lo.msi
+
+      - name: Keep the unpacked LibreOffice for next time
+        if: steps.lo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: D:\lo
+          key: libreoffice-${{ steps.lo.outputs.version }}-admin
 
       - name: Locate the LibreOffice program folder
         id: loprog
