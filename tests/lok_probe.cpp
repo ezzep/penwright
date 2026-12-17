@@ -121,7 +121,8 @@ int main(int argc, char **argv)
     // UNO commands: with and without a "finished" notice, then keyboard selection.
     doc->postUnoCommand(".uno:SelectAll", nullptr, false);
     wait(2, pump);
-    std::printf("%7.2f selection type before any further call %d\n", now(), doc->getSelectionType());
+    std::printf("%7.2f selection type before any further call %d, error [%s]\n", now(), doc->getSelectionType(),
+                office->getError() ? office->getError() : "");
     doc->postUnoCommand(".uno:GoToEndOfDoc", nullptr, false);
     for (int i = 0; i < 20; ++i) { // the nudge Penwright uses on Windows
         wait(0.025, pump);
@@ -147,7 +148,23 @@ int main(int argc, char **argv)
     doc->postUnoCommand(".uno:Bold", nullptr, true);
     wait(2, pump);
     std::printf("%7.2f callbacks so far %d\n", now(), g_count.load());
-    doc->postUnoCommand(".uno:SelectAll", nullptr, true);    char *text = doc->getTextSelection("text/plain;charset=utf-8", nullptr);
+    // Switching views makes LibreOffice set its "active frame" again, which UNO commands use.
+    const int first = doc->getView();
+    const int second = doc->createView();
+    doc->setView(second);
+    doc->setView(first);
+    std::printf("%7.2f made view %d, back on %d\n", now(), second, doc->getView());
+    doc->postUnoCommand(".uno:SelectAll", nullptr, true);
+    wait(2, pump);
+    doc->postKeyEvent(LOK_KEYEVENT_KEYINPUT, 'X', 0);
+    doc->postKeyEvent(LOK_KEYEVENT_KEYUP, 'X', 0);
+    wait(2, pump);
+    {
+        const std::string url = "file:///" + base + "-after-views.txt";
+        doc->saveAs(url.c_str(), "txt", "");
+        std::printf("%7.2f after view switch, SelectAll then X: file [%s] (just X means the command ran)\n", now(),
+                    readFile(base + "-after-views.txt").c_str());
+    }    char *text = doc->getTextSelection("text/plain;charset=utf-8", nullptr);
     std::printf("%7.2f selection: [%s]\n", now(), text ? text : "(null)");
     long w = 0, h = 0;
     doc->getDocumentSize(&w, &h);
