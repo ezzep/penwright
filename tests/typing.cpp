@@ -8,6 +8,8 @@
 
 #include <QApplication>
 #include <QTest>
+#include <QSet>
+#include <QTimer>
 #include <cstdio>
 #include <cstdlib>
 
@@ -51,6 +53,65 @@ private Q_SLOTS:
         }, 10000);
         QVERIFY2(shown, qPrintable(QStringLiteral("typed text never showed on the page (%1 pixels changed)").arg(changed)));
         qInfo() << changed << "pixels changed";
+        // Smooth typing is on by default: it must settle with the cursor at its real place.
+        QVERIFY(view->smoothTyping());
+        QVERIFY(QTest::qWaitFor([&] { return !view->isGliding(); }, 2000));
+
+        // Typing glides the cursor, and the glide ends where the engine put the cursor.
+        QRectF start = view->shownCursor();
+        bool glided = false;
+        QRectF midway;
+        QTimer probe;
+        probe.setInterval(5);
+        QImage duringGlide;
+        QObject::connect(&probe, &QTimer::timeout, [&] {
+            if (view->isGliding() && !glided) {
+                glided = true;
+                midway = view->shownCursor();
+                duringGlide = view->viewport()->grab().toImage();
+            }
+        });
+        probe.start();
+        QTest::keyClicks(view, QStringLiteral("W"));
+        QVERIFY2(QTest::qWaitFor([&] { return glided; }, 10000), "the cursor never glided");
+        QVERIFY(QTest::qWaitFor([&] { return !view->isGliding(); }, 2000));
+        probe.stop();
+        const QRectF end = view->shownCursor();
+        qInfo() << "glide" << start << midway << end;
+        QVERIFY(end.x() > start.x());
+        QVERIFY(midway.x() >= start.x() - 1 && midway.x() < end.x());
+
+        // While the cursor glides, the new letter right of it is still covered by plain page;
+        // once the glide ends, the letter shows.
+        const QRect target = static_cast<QWidget *>(view)->inputMethodQuery(Qt::ImCursorRectangle).toRect();
+        const double scale = target.height() / end.height();
+        const int left = int(target.x() - (end.x() - midway.x()) * scale) + 3;
+        const QRect letter(left, target.y() + 2, target.x() - 1 - left, target.height() - 4);
+        const QImage after = view->viewport()->grab().toImage();
+        const auto distinctColors = [&](const QImage &img) {
+            QSet<QRgb> colors;
+            const qreal dpr = img.devicePixelRatio();
+            for (int y = letter.top(); y <= letter.bottom(); ++y)
+                for (int x = letter.left(); x <= letter.right(); ++x)
+                    colors.insert(img.pixel(int(x * dpr), int(y * dpr)));
+            return colors.size();
+        };
+        qInfo() << "letter area" << letter << "colors during glide" << distinctColors(duringGlide) << "after" << distinctColors(after);
+        QVERIFY(letter.width() > 3);
+        QCOMPARE(distinctColors(duringGlide), 1);
+        QVERIFY(distinctColors(after) > 1);
+
+        // Switched off, the cursor jumps.
+        view->setSmoothTyping(false);
+        bool glidedOff = false;
+        QObject::connect(&probe, &QTimer::timeout, [&] { glidedOff |= view->isGliding(); });
+        probe.start();
+        QTest::keyClicks(view, QStringLiteral("?"));
+        QVERIFY(QTest::qWaitFor([&] { return LokCommands::plainText(doc).contains(QLatin1String("worldW?")); }, 10000));
+        QTest::qWait(300);
+        probe.stop();
+        QVERIFY(!glidedOff);
+        QVERIFY(view->shownCursor().x() > end.x());
     }
 };
 

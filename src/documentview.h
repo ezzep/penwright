@@ -6,7 +6,9 @@
 #include <QCache>
 #include <QElapsedTimer>
 #include <QImage>
+#include <QHash>
 #include <QTimer>
+#include <QVariantAnimation>
 
 class LokDocument;
 
@@ -39,6 +41,14 @@ public:
     void setWorkspaceBrush(const QBrush &brush);
     /// Drops every cached tile and repaints (after the page colors change).
     void refreshTiles();
+
+    /// Smooth typing: the cursor glides to its new place and typed letters are
+    /// uncovered behind it, instead of both jumping. On by default.
+    bool smoothTyping() const { return m_smooth; }
+    void setSmoothTyping(bool on);
+    /// The cursor as it is drawn right now (mid-glide while animating), in document twips.
+    QRectF shownCursor() const;
+    bool isGliding() const { return m_glide.state() == QAbstractAnimation::Running; }
 
 Q_SIGNALS:
     void zoomChanged(double zoom);
@@ -74,6 +84,14 @@ private:
     void sendKey(QKeyEvent *event, bool press);
     void sendMouse(int type, QMouseEvent *event, int count);
     void restartBlink();
+    /// Starts the cursor's glide from where it is drawn now to @p target (twips).
+    void glideCursorTo(const QRect &target, const QRect &previous);
+    /// The repainted part of the screen the glide touches, in viewport pixels.
+    QRect glideArea() const;
+    /// Old page color under @p twips if it was one flat color before the latest edit.
+    bool flatOldColor(const QRectF &twips, QColor *color) const;
+    void keepOldTile(quint64 key);
+    void dropOldTiles();
 
     LokDocument *m_doc = nullptr;
     double m_zoom = 1.0;
@@ -88,4 +106,13 @@ private:
     QElapsedTimer m_lastRelease;
     QPoint m_lastContextPos;
     QBrush m_workspace;
+
+    // Smooth typing.
+    bool m_smooth = true;
+    QVariantAnimation m_glide;   // 0..1 progress from m_glideFrom to m_cursor
+    QRectF m_glideFrom;          // twips
+    QRectF m_reveal;             // twips: newly typed letters still covered, right of the gliding cursor
+    QColor m_revealColor;        // the page color that covers them
+    QElapsedTimer m_typed;       // since the last typed character
+    QHash<quint64, QImage> m_oldTiles; // tiles as they were before the latest repaint request
 };

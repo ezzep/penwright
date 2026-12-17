@@ -20,6 +20,8 @@ constexpr int TilePixels = 256; // device pixels per tile edge
 constexpr double MinZoom = 0.25;
 constexpr double MaxZoom = 6.0;
 constexpr int PageMargin = 16; // logical pixels of space above and below the pages
+constexpr int GlideMs = 90; // how long the cursor takes to glide to a new spot
+constexpr int TypingWindowMs = 1000; // a cursor move this soon after a keystroke counts as typing
 
 quint64 tileKey(int col, int row)
 {
@@ -42,6 +44,139 @@ DocumentView::DocumentView(QWidget *parent)
         m_blinkOn = !m_blinkOn;
         viewport()->update(twipsToView(m_cursor).toAlignedRect().adjusted(-2, -2, 2, 2));
     });
+
+    m_glide.setStartValue(0.0);
+    m_glide.setEndValue(1.0);
+    m_glide.setDuration(GlideMs);
+    m_glide.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&m_glide, &QVariantAnimation::valueChanged, this, [this] { viewport()->update(glideArea()); });
+    connect(&m_glide, &QVariantAnimation::finished, this, [this] {
+        const QRect area = glideArea();
+        m_reveal = {};
+        dropOldTiles();
+        viewport()->update(area);
+    });
+}
+
+void DocumentView::setSmoothTyping(bool on)
+{
+    m_smooth = on;
+    if (!on) {
+        m_glide.stop();
+        m_reveal = {};
+        dropOldTiles();
+        viewport()->update();
+    }
+}
+
+QRectF DocumentView::shownCursor() const
+{
+    const QRectF target(m_cursor);
+    if (!isGliding())
+        return target;
+    const double t = m_glide.currentValue().toDouble();
+    return QRectF(m_glideFrom.x() + (target.x() - m_glideFrom.x()) * t,
+                  m_glideFrom.y() + (target.y() - m_glideFrom.y()) * t,
+                  m_glideFrom.width() + (target.width() - m_glideFrom.width()) * t,
+                  m_glideFrom.height() + (target.height() - m_glideFrom.height()) * t);
+}
+
+QRect DocumentView::glideArea() const
+{
+    QRectF twips = QRectF(m_cursor);
+    if (isGliding())
+        twips = twips.united(m_glideFrom);
+    if (!m_reveal.isEmpty())
+        twips = twips.united(m_reveal);
+    return twipsToView(twips.toAlignedRect()).toAlignedRect().adjusted(-3, -3, 3, 3);
+}
+
+void DocumentView::glideCursorTo(const QRect &target, const QRect &previous)
+{
+    // "from" is where the cursor is drawn now, which is mid-glide when typing fast.
+    const QRectF from = m_glideFrom;
+    const double s = pixelsPerTwip();
+    const QPointF jump = (QRectF(target).center() - from.center()) * s;
+    // Long jumps (Ctrl+End, a click far away, a new page) just move.
+    if (!m_smooth || previous.height() <= 0 || target.height() <= 0 || from.height() <= 0
+        || std::abs(jump.y()) > viewport()->height() / 2.0 || std::abs(jump.x()) > viewport()->width()) {
+        m_glide.stop();
+        m_reveal = {};
+        dropOldTiles();
+        return;
+    }
+
+    // Letters just typed at the end of a line sit between the old and the new cursor.
+    // Cover them with the page color and uncover them as the cursor glides past.
+    const bool typing = m_typed.isValid() && m_typed.elapsed() < TypingWindowMs;
+    const bool sameLine = std::abs(target.y() - previous.y()) <= target.height() / 4
+        && std::abs(target.height() - previous.height()) <= target.height() / 4;
+    const int advance = target.x() - previous.x();
+    QColor color;
+    const QRectF letters(previous.x(), target.y(), advance, target.height());
+    if (typing && sameLine && advance > 0 && advance < 4 * target.height() && flatOldColor(letters, &color)) {
+        const bool continues = !m_reveal.isEmpty() && color == m_revealColor
+            && std::abs(m_reveal.y() - letters.y()) <= target.height() / 4 && m_reveal.right() <= letters.left() + 1;
+        m_reveal = continues ? m_reveal.united(letters) : letters;
+        m_revealColor = color;
+    } else {
+        m_reveal = {};
+    }
+    dropOldTiles();
+    m_glide.stop();
+    m_glide.start();
+}
+
+bool DocumentView::flatOldColor(const QRectF &twips, QColor *color) const
+{
+    const double dpr = devicePixelRatioF();
+    const double s = pixelsPerTwip() * dpr; // device pixels per twip
+    const int x0 = int(std::ceil(twips.left() * s)) + 1;
+    const int x1 = int(std::floor(twips.right() * s)) - 1;
+    const int y0 = int(std::ceil(twips.top() * s)) + 1;
+    const int y1 = int(std::floor(twips.bottom() * s)) - 1;
+    if (x1 < x0 || y1 < y0 || (x1 - x0 + 1) * (y1 - y0 + 1) > 40000)
+        return false;
+    QRgb first = 0;
+    bool haveFirst = false;
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            const int col = x / TilePixels;
+            const int row = y / TilePixels;
+            const quint64 key = tileKey(col, row);
+            const QImage *tile = nullptr;
+            const auto old = m_oldTiles.constFind(key);
+            if (old != m_oldTiles.constEnd())
+                tile = &old.value();
+            else
+                tile = m_tiles.object(key);
+            if (!tile)
+                return false;
+            const QRgb px = tile->pixel(x - col * TilePixels, y - row * TilePixels);
+            if (!haveFirst) {
+                first = px;
+                haveFirst = true;
+            } else if (std::abs(qRed(px) - qRed(first)) > 4 || std::abs(qGreen(px) - qGreen(first)) > 4
+                       || std::abs(qBlue(px) - qBlue(first)) > 4) {
+                return false;
+            }
+        }
+    }
+    *color = QColor::fromRgb(first);
+    return haveFirst;
+}
+
+void DocumentView::keepOldTile(quint64 key)
+{
+    if (m_oldTiles.contains(key))
+        return;
+    if (const QImage *tile = m_tiles.object(key))
+        m_oldTiles.insert(key, *tile); // implicitly shared, no copy
+}
+
+void DocumentView::dropOldTiles()
+{
+    m_oldTiles.clear();
 }
 
 void DocumentView::setDocument(LokDocument *document)
@@ -52,13 +187,20 @@ void DocumentView::setDocument(LokDocument *document)
     m_tiles.clear();
     m_cursor = {};
     m_selection.clear();
+    m_glide.stop();
+    m_reveal = {};
+    dropOldTiles();
     if (m_doc) {
         connect(m_doc, &LokDocument::invalidated, this, &DocumentView::invalidateTwips);
         connect(m_doc, &LokDocument::sizeChanged, this, [this] { updateScrollBars(); });
         connect(m_doc, &LokDocument::cursorMoved, this, [this](const QRect &r) {
-            const QRect old = twipsToView(m_cursor).toAlignedRect();
+            const QRect oldArea = glideArea();
+            const QRect previous = m_cursor;
+            m_glideFrom = shownCursor();
             m_cursor = r;
-            viewport()->update(old.adjusted(-2, -2, 2, 2));
+            viewport()->update(oldArea);
+            glideCursorTo(r, previous);
+            viewport()->update(glideArea());
             restartBlink();
             if (m_cursorToTop) {
                 m_cursorToTop = false;
@@ -148,6 +290,9 @@ void DocumentView::setZoom(double zoom)
         ? double(verticalScrollBar()->value()) / verticalScrollBar()->maximum() : 0.0;
     m_zoom = zoom;
     m_tiles.clear();
+    m_glide.stop();
+    m_reveal = {};
+    dropOldTiles();
     updateScrollBars();
     verticalScrollBar()->setValue(int(fraction * verticalScrollBar()->maximum()));
     viewport()->update();
@@ -180,7 +325,15 @@ void DocumentView::scrollToTwips(const QPoint &twips)
 
 void DocumentView::invalidateTwips(const QRect &twips)
 {
+    // While typing, remember what the page looked like before, so the next cursor move
+    // can tell whether the new letters landed on plain page (see glideCursorTo).
+    const bool keepOld = m_smooth && ((m_typed.isValid() && m_typed.elapsed() < TypingWindowMs) || isGliding());
     if (twips.isNull() || twips.width() <= 0 || twips.height() <= 0) {
+        if (keepOld) {
+            const auto keys = m_tiles.keys();
+            for (quint64 key : keys)
+                keepOldTile(key);
+        }
         m_tiles.clear();
         viewport()->update();
         return;
@@ -191,9 +344,13 @@ void DocumentView::invalidateTwips(const QRect &twips)
     const int c1 = int(std::floor((twips.left() + twips.width()) * s / tileLogical));
     const int r0 = int(std::floor(twips.top() * s / tileLogical));
     const int r1 = int(std::floor((twips.top() + twips.height()) * s / tileLogical));
-    for (int c = c0; c <= c1; ++c)
-        for (int r = r0; r <= r1; ++r)
+    for (int c = c0; c <= c1; ++c) {
+        for (int r = r0; r <= r1; ++r) {
+            if (keepOld)
+                keepOldTile(tileKey(c, r));
             m_tiles.remove(tileKey(c, r));
+        }
+    }
     viewport()->update(twipsToView(twips).toAlignedRect().adjusted(-1, -1, 1, 1));
 }
 
@@ -206,6 +363,9 @@ void DocumentView::setWorkspaceBrush(const QBrush &brush)
 void DocumentView::refreshTiles()
 {
     m_tiles.clear();
+    m_glide.stop();
+    m_reveal = {};
+    dropOldTiles();
     viewport()->update();
 }
 
@@ -262,8 +422,20 @@ void DocumentView::paintEvent(QPaintEvent *event)
         for (const QRect &r : std::as_const(m_selection))
             p.fillRect(twipsToView(r), sel);
     }
+    // Typed letters the gliding cursor hasn't reached yet stay covered.
+    const auto toView = [this, s](const QRectF &t) {
+        return QRectF(t.x() * s - horizontalScrollBar()->value() + documentOffsetX(),
+                      t.y() * s - verticalScrollBar()->value() + PageMargin, t.width() * s, t.height() * s);
+    };
+    const QRectF shown = shownCursor();
+    if (!m_reveal.isEmpty() && isGliding()) {
+        QRectF cover = m_reveal;
+        cover.setLeft(qMax(cover.left(), shown.left()));
+        if (cover.width() > 0)
+            p.fillRect(toView(cover), m_revealColor);
+    }
     if (m_cursorVisible && m_blinkOn && hasFocus() && !m_cursor.isNull()) {
-        QRectF c = twipsToView(m_cursor);
+        QRectF c = toView(shown);
         c.setWidth(qMax(1.5, c.width()));
         p.fillRect(c, Qt::black);
     }
@@ -319,6 +491,8 @@ void DocumentView::sendKey(QKeyEvent *event, bool press)
     if (!shortcutMods && !text.isEmpty() && text.at(0).unicode() >= 0x20 && text.at(0).unicode() != 0x7f) {
         for (const QChar ch : text)
             m_doc->postKey(type, ch.unicode(), 0);
+        if (press)
+            m_typed.start();
         return;
     }
     // Editing keys, arrows, and shortcuts that no menu action took.
@@ -345,6 +519,8 @@ void DocumentView::inputMethodEvent(QInputMethodEvent *event)
 {
     // Dead keys and input methods deliver finished text here.
     if (m_doc) {
+        if (!event->commitString().isEmpty())
+            m_typed.start();
         for (const QChar ch : event->commitString()) {
             m_doc->postKey(LOK_KEYEVENT_KEYINPUT, ch.unicode(), 0);
             m_doc->postKey(LOK_KEYEVENT_KEYUP, ch.unicode(), 0);
