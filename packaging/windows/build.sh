@@ -12,7 +12,7 @@ build=$src/build-windows
 
 rm -rf "$stage"
 cmake -G Ninja -B "$build" -S "$src" -DCMAKE_BUILD_TYPE=Release -DWITH_KF6=OFF \
-      -DBUILD_TESTING="${BUILD_TESTING:-ON}" -DCMAKE_INSTALL_PREFIX="$stage"
+      -DBUILD_TESTING="${BUILD_TESTING:-ON}" -DPENWRIGHT_TEST_TIMEOUT=150 -DCMAKE_INSTALL_PREFIX="$stage"
 cmake --build "$build"
 cmake --install "$build" --strip
 

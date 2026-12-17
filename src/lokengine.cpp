@@ -180,5 +180,14 @@ QString LokEngine::version() const
 
 void LokEngine::shutdown()
 {
+    const bool trace = qEnvironmentVariableIsSet("PENWRIGHT_TRACE");
+    if (trace) {
+        std::fprintf(stderr, "penwright: stopping LibreOffice\n");
+        std::fflush(stderr);
+    }
     m_office.reset();
+    if (trace) {
+        std::fprintf(stderr, "penwright: LibreOffice stopped\n");
+        std::fflush(stderr);
+    }
 }

@@ -126,12 +126,12 @@ jobs:
           compression-level: 0
 
       - name: Run the tests against the bundled LibreOffice
-        if: false  # off while the Windows engine is being brought up (each failing test waits 5 minutes)
         timeout-minutes: 30
         continue-on-error: true  # while the Windows port is being brought up
         env:
           PENWRIGHT_LO_PATH: ${{ github.workspace }}\stage\libreoffice\program
           QT_QPA_PLATFORM: offscreen
+          PENWRIGHT_TRACE: 1
         run: |
           # The grammar launch test needs a real LanguageTool, which this build doesn't carry.
-          ctest --test-dir build-windows --output-on-failure --timeout 120 -E languagetool_launch
+          ctest --test-dir build-windows --output-on-failure -E languagetool_launch

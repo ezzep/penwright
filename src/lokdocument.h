@@ -10,7 +10,6 @@
 #include <QObject>
 #include <QPair>
 #include <QRect>
-#include <QTimer>
 #include <QVector>
 #include <memory>
 #include <optional>
@@ -95,13 +94,11 @@ private:
     /// Makes this document's view the engine's current one. LibreOffice sends commands to the
     /// current view, so with several windows open every call must select its own view first.
     void activate() const;
-    /// On Windows, LibreOffice can leave work we posted (UNO commands) waiting until the
-    /// next call into the engine. A few cheap calls right after posting get it done.
-    void nudge();
+    /// Makes LibreOffice treat this document's window as the active one again (see uno()).
+    void reactivateFrame();
 
     std::unique_ptr<lok::Document> m_doc;
-    QTimer m_nudgeTimer;
-    int m_nudgesLeft = 0;
+    int m_spareViewId = -1;
     QSize m_size;
     QRect m_visibleArea;
     // LibreOffice drops UNO commands sent before the new view is up, so hold them until it is.
