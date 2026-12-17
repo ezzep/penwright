@@ -19,10 +19,28 @@
 #include <KAboutData>
 #endif
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <QDir>
+
+// penwright.exe is a window program, so typed in a Command Prompt its output would vanish.
+// For --convert, write to the console it was started from (when output isn't redirected).
+static void attachParentConsole()
+{
+    if (GetStdHandle(STD_OUTPUT_HANDLE) || !AttachConsole(ATTACH_PARENT_PROCESS))
+        return;
+    std::freopen("CONOUT$", "w", stdout);
+    std::freopen("CONOUT$", "w", stderr);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     // "penwright --convert ...": convert files without a window (works without a display too).
     if (ConvertCli::wanted(argc, argv)) {
+#ifdef Q_OS_WIN
+        attachParentConsole();
+#endif
         QCoreApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("penwright"));
         app.setApplicationVersion(QStringLiteral(PENWRIGHT_VERSION));
@@ -32,6 +50,12 @@ int main(int argc, char **argv)
     }
 
     QApplication app(argc, argv);
+#ifdef Q_OS_WIN
+    // Windows has no icon themes of its own: the installer brings Breeze in share\icons.
+    QIcon::setThemeSearchPaths(QIcon::themeSearchPaths()
+                               << QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../share/icons"))
+                               << QCoreApplication::applicationDirPath() + QStringLiteral("/share/icons"));
+#endif
     // Outside Plasma there may be no icon theme set; prefer Breeze when it's installed.
     bool haveBreeze = false;
     for (const QString &dir : QIcon::themeSearchPaths())

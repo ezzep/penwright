@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Builds Penwright for Windows and lays out everything the installer ships, in stage/.
+# Runs in an MSYS2 UCRT64 shell (see .github/workflows/windows.yml):
+#   packaging/windows/build.sh <libreoffice-program-dir> [stage-dir]
+# The LibreOffice folder is copied in whole, so the installed Penwright needs nothing else.
+set -euo pipefail
+
+src=$(cd "$(dirname "$0")/../.." && pwd)
+lo_program=$(cd "$1" && pwd)
+stage=${2:-$src/stage}
+build=$src/build-windows
+
+rm -rf "$stage"
+cmake -G Ninja -B "$build" -S "$src" -DCMAKE_BUILD_TYPE=Release -DWITH_KF6=OFF \
+      -DBUILD_TESTING="${BUILD_TESTING:-ON}" -DCMAKE_INSTALL_PREFIX="$stage"
+cmake --build "$build"
+cmake --install "$build" --strip
+
+bin=$stage/bin
+# Qt plugins next to the exe (Qt always looks there): the window system, styles, SVG
+# icons and images, and network (for the local grammar server).
+plugins=$(qtpaths6 --query QT_INSTALL_PLUGINS 2>/dev/null || echo /ucrt64/share/qt6/plugins)
+for d in platforms styles imageformats iconengines tls networkinformation generic; do
+    [ -d "$plugins/$d" ] && cp -r "$plugins/$d" "$bin/"
+done
+rm -f "$bin"/*/*d.dll.debug "$bin"/*/*.debug
+
+# Every MinGW DLL that the exe and plugins need, found by walking the imports until no
+# new ones turn up.
+copy_deps() {
+    local changed=1
+    while [ $changed = 1 ]; do
+        changed=0
+        while read -r dll; do
+            name=$(basename "$dll")
+            if [ ! -f "$bin/$name" ]; then
+                cp "$dll" "$bin/"
+                changed=1
+            fi
+        done < <(find "$bin" -name '*.exe' -o -name '*.dll' | xargs -d '\n' ldd 2>/dev/null \
+                 | awk '{print $3}' | grep -i '^/ucrt64/' | sort -u)
+    done
+}
+copy_deps
+
+# The Breeze icon theme (Windows has no icon themes of its own).
+mkdir -p "$stage/share/icons"
+for theme in breeze breeze-dark; do
+    if [ -d "/ucrt64/share/icons/$theme" ]; then
+        cp -rL "/ucrt64/share/icons/$theme" "$stage/share/icons/"
+    fi
+done
+[ -f "$stage/share/icons/breeze/index.theme" ] || { echo "Breeze icons missing"; exit 1; }
+
+# LibreOffice, the engine, as its own folder beside bin/.
+cp -r "$(dirname "$lo_program")" "$stage/libreoffice"
+[ -f "$stage/libreoffice/program/mergedlo.dll" ] || [ -f "$stage/libreoffice/program/sofficeapp.dll" ] \
+    || { echo "LibreOffice copy has no mergedlo.dll"; exit 1; }
+# LibreOffice's own installer puts the Visual C++ runtime into Windows; carry it instead.
+for dll in vcruntime140.dll vcruntime140_1.dll msvcp140.dll msvcp140_1.dll msvcp140_2.dll \
+           msvcp140_atomic_wait.dll msvcp140_codecvt_ids.dll concrt140.dll; do
+    sys=/c/Windows/System32/$dll
+    if [ -f "$sys" ] && [ ! -f "$stage/libreoffice/program/$dll" ]; then
+        cp "$sys" "$stage/libreoffice/program/"
+    fi
+done
+
+cp "$src/LICENSE" "$stage/LICENSE.txt"
+du -sh "$stage" "$stage/libreoffice" "$bin"

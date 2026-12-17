@@ -1,0 +1,109 @@
+name: windows
+
+# Builds Penwright for Windows with LibreOffice bundled inside, runs the tests there, and
+# makes the installer (Penwright-<version>-Setup.exe). The release workflow calls this too
+# and attaches the installer to the GitHub release.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  installer:
+    name: Windows installer (LibreOffice bundled)
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-poppler-qt6
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-breeze-icons
+
+      - name: Find the newest LibreOffice for Windows
+        id: lo
+        run: |
+          base=https://download.documentfoundation.org/libreoffice/stable
+          version=$(curl -fsSL "$base/" | grep -o 'href="[0-9][0-9.]*/"' | grep -o '[0-9][0-9.]*[0-9]' | sort -V | tail -n 1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "url=$base/$version/win/x86_64/LibreOffice_${version}_Win_x86-64.msi" >> "$GITHUB_OUTPUT"
+          echo "LibreOffice $version"
+
+      - name: Cache the unpacked LibreOffice
+        id: lo-cache
+        uses: actions/cache@v4
+        with:
+          path: D:\lo
+          key: libreoffice-${{ steps.lo.outputs.version }}-admin
+
+      - name: Unpack LibreOffice (administrative install, nothing touches the system)
+        if: steps.lo-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "${{ steps.lo.outputs.url }}" -OutFile D:\lo.msi
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/a', 'D:\lo.msi', '/qn', 'TARGETDIR=D:\lo', '/L*v', 'D:\lo-msi.log'
+          if ($p.ExitCode -ne 0) { Get-Content D:\lo-msi.log -Tail 50; exit $p.ExitCode }
+          Remove-Item D:\lo.msi
+
+      - name: Locate the LibreOffice program folder
+        id: loprog
+        run: |
+          dll=$(find /d/lo -iname mergedlo.dll | head -n 1)
+          test -n "$dll" || { find /d/lo -maxdepth 3; exit 1; }
+          echo "dir=$(dirname "$dll")" >> "$GITHUB_OUTPUT"
+          echo "Program folder: $(dirname "$dll")"
+
+      - name: Build and lay out the files
+        run: packaging/windows/build.sh "${{ steps.loprog.outputs.dir }}" "$PWD/stage"
+
+      - name: Run the tests against the bundled LibreOffice
+        env:
+          PENWRIGHT_LO_PATH: ${{ github.workspace }}\stage\libreoffice\program
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          # The grammar launch test needs a real LanguageTool, which this build doesn't carry.
+          ctest --test-dir build-windows --output-on-failure --timeout 600 -E languagetool_launch
+
+      - name: Check the installed layout converts a Word Pro file on its own
+        run: |
+          # No PENWRIGHT_LO_PATH here: penwright.exe must find the LibreOffice beside it.
+          stage/bin/penwright.exe --version
+          mkdir -p smoke
+          cp "$(ls tests/data/lwp/*.lwp | head -n 1)" smoke/sample.lwp
+          stage/bin/penwright.exe --convert --to docx smoke/sample.lwp
+          ls -l smoke
+          test -s smoke/sample.docx
+
+      - name: Make the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(penwright VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          & $iscc /Qp "/DAppVersion=$version" "/DStageDir=$PWD\stage" "/DOutputDir=$PWD\installer" "/DLibreOfficeVersion=${{ steps.lo.outputs.version }}" packaging\windows\penwright.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem installer
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: penwright-windows-installer
+          path: installer/*.exe
+          compression-level: 0

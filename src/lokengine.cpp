@@ -5,10 +5,12 @@
 #include <LibreOfficeKit/LibreOfficeKitEnums.h>
 #include <LibreOfficeKit/LibreOfficeKitInit.h>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -24,6 +26,29 @@ QString LokEngine::programDir()
     if (!env.isEmpty())
         return env;
 
+#ifdef Q_OS_WIN
+    // The Windows installer puts LibreOffice next to Penwright (<app>/libreoffice/program);
+    // otherwise use an installed LibreOffice.
+    const QString appDir = QCoreApplication::applicationDirPath();
+    QStringList candidates = {
+        appDir + QStringLiteral("/libreoffice/program"),
+        appDir + QStringLiteral("/../libreoffice/program"),
+    };
+    for (const char *key : {"HKEY_LOCAL_MACHINE\\SOFTWARE\\LibreOffice\\UNO\\InstallPath",
+                            "HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\LibreOffice\\UNO\\InstallPath"}) {
+        const QString dir = QSettings(QLatin1String(key), QSettings::NativeFormat).value(QStringLiteral("Default")).toString();
+        if (!dir.isEmpty())
+            candidates << QDir::fromNativeSeparators(dir);
+    }
+    for (const QString &base : {qEnvironmentVariable("ProgramFiles"), qEnvironmentVariable("ProgramW6432")})
+        if (!base.isEmpty())
+            candidates << QDir::fromNativeSeparators(base) + QStringLiteral("/LibreOffice/program");
+    for (const QString &dir : std::as_const(candidates)) {
+        if (QFileInfo::exists(dir + QStringLiteral("/mergedlo.dll")) || QFileInfo::exists(dir + QStringLiteral("/sofficeapp.dll")))
+            return QDir::cleanPath(dir);
+    }
+    return QDir::cleanPath(candidates.first());
+#else
     const QStringList candidates = {
         QStringLiteral(PENWRIGHT_LO_PROGRAM_DIR),
         QStringLiteral("/usr/lib/libreoffice/program"),
@@ -36,6 +61,7 @@ QString LokEngine::programDir()
             return dir;
     }
     return candidates.first();
+#endif
 }
 
 namespace
@@ -105,7 +131,8 @@ bool LokEngine::start(QString *error)
     if (!ProfileConfig::merge(profile, appearance, &prepError))
         qWarning("%s", qPrintable(prepError));
 
-    const QByteArray dir = QFile::encodeName(programDir());
+    // lok_init wants native separators: on Windows it appends "\\..\\URE\\bin" etc. to it.
+    const QByteArray dir = QFile::encodeName(QDir::toNativeSeparators(programDir()));
     lok::Office *office = lok::lok_cpp_init(dir.constData(), profileUrl.constData());
     if (!office) {
         m_lastError = QStringLiteral("Could not start the LibreOffice engine from %1. "

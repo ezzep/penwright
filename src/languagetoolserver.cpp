@@ -2,6 +2,7 @@
 #include "languagetoolserver.h"
 #include "i18n.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QProcessEnvironment>
@@ -9,8 +10,10 @@
 #include <QTcpSocket>
 #include <QTimer>
 
+#ifdef Q_OS_LINUX
 #include <csignal>
 #include <sys/prctl.h>
+#endif
 
 LanguageToolServer &LanguageToolServer::instance()
 {
@@ -37,15 +40,23 @@ QString LanguageToolServer::classPath(const QString &serverJar, const QString &r
     }
     if (dir.exists(QStringLiteral("libs")))
         entries << dir.filePath(QStringLiteral("libs")) + QStringLiteral("/*");
-    return entries.join(QLatin1Char(':'));
+    return entries.join(QDir::listSeparator());
 }
 
 QStringList LanguageToolServer::launchCommand(int port)
 {
     const QString portArg = QString::number(port);
     // A server jar, run with Java directly: the most reliable way across packagings.
-    const QString java = QStandardPaths::findExecutable(QStringLiteral("java"));
-    QStringList jars = {
+    QString java = QStandardPaths::findExecutable(QStringLiteral("java"));
+    QStringList jars;
+#ifdef Q_OS_WIN
+    // The Windows installer can carry its own Java and LanguageTool beside penwright.exe.
+    const QDir app(QCoreApplication::applicationDirPath());
+    if (QFileInfo::exists(app.filePath(QStringLiteral("jre/bin/java.exe"))))
+        java = app.filePath(QStringLiteral("jre/bin/java.exe"));
+    jars << app.filePath(QStringLiteral("languagetool/languagetool-server.jar"));
+#endif
+    jars << QStringList{
         QStringLiteral("/usr/share/java/languagetool/languagetool-server.jar"), // Arch
         QStringLiteral("/usr/share/languagetool/languagetool-server.jar"),
         QStringLiteral("/opt/languagetool/languagetool-server.jar"),
@@ -118,7 +129,9 @@ void LanguageToolServer::ensureRunning(bool enabled, const QUrl &url)
     m_process->setProcessChannelMode(QProcess::MergedChannels);
     m_process->setStandardOutputFile(QProcess::nullDevice());
     // If Penwright dies, take the server with it.
+#ifdef Q_OS_LINUX
     m_process->setChildProcessModifier([] { ::prctl(PR_SET_PDEATHSIG, SIGTERM); });
+#endif
     connect(m_process, &QProcess::finished, this, [this] {
         if (m_status == Status::Starting || m_status == Status::Running)
             setStatus(Status::Failed);

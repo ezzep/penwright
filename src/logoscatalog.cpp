@@ -628,6 +628,23 @@ QString appLinkFor(const QString &resourceId, const Reference *reference)
 
 std::optional<LogosApp> findApp(const QString &catalogPath, const QString &pathWine)
 {
+#ifdef Q_OS_WIN
+    // Native Logos: %LOCALAPPDATA%\Logos\Data\<account>\LibraryCatalog\catalog.db, with
+    // Logos.exe in %LOCALAPPDATA%\Logos. No Wine needed.
+    Q_UNUSED(pathWine)
+    QDir winAppDir = QFileInfo(QFileInfo(catalogPath).absoluteFilePath()).absoluteDir();
+    for (int i = 0; i < 3; ++i)
+        if (!winAppDir.cdUp())
+            return std::nullopt;
+    for (const QString &name : {winAppDir.dirName() + QStringLiteral(".exe"), QStringLiteral("Logos.exe"), QStringLiteral("Verbum.exe")}) {
+        if (QFileInfo(winAppDir.filePath(name)).isFile()) {
+            LogosApp app;
+            app.exe = QDir::toNativeSeparators(winAppDir.filePath(name));
+            return app;
+        }
+    }
+    return std::nullopt;
+#endif
     // .../<prefix>/drive_c/users/<user>/AppData/Local/<Logos>/Data/<account>/LibraryCatalog/catalog.db
     const QString path = QFileInfo(catalogPath).absoluteFilePath();
     const int driveC = path.indexOf(QLatin1String("/drive_c/"));
@@ -695,6 +712,20 @@ QStringList findCatalogs(const QString &homeDir)
     prefixes.removeDuplicates();
 
     QFileInfoList found;
+#ifdef Q_OS_WIN
+    // Logos installed on Windows itself.
+    if (homeDir.isEmpty()) {
+        const QString local = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation); // %LOCALAPPDATA%
+        for (const QString &app : {QStringLiteral("Logos"), QStringLiteral("Logos4"), QStringLiteral("Verbum")}) {
+            const QDir data(local + QLatin1Char('/') + app + QStringLiteral("/Data"));
+            for (const QString &account : data.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                const QFileInfo db(data.filePath(account) + QStringLiteral("/LibraryCatalog/catalog.db"));
+                if (db.isFile())
+                    found << db;
+            }
+        }
+    }
+#endif
     for (const QString &prefix : prefixes) {
         const QDir users(prefix + QStringLiteral("/drive_c/users"));
         for (const QString &user : users.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {

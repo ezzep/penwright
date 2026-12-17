@@ -45,6 +45,10 @@ message(STATUS "KDE Frameworks 6 interface: ${HAVE_KF6}")
 find_path(LOK_INCLUDE_DIR LibreOfficeKit/LibreOfficeKit.hxx
           PATH_SUFFIXES libreoffice
           HINTS /usr/include /usr/lib/libreoffice/sdk/include /opt/libreoffice/sdk/include)
+if(NOT LOK_INCLUDE_DIR AND WIN32)
+    # LibreOffice for Windows ships no LibreOfficeKit headers; use our copy.
+    set(LOK_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libreofficekit" CACHE PATH "" FORCE)
+endif()
 if(NOT LOK_INCLUDE_DIR)
     message(FATAL_ERROR "LibreOfficeKit headers not found. Install them (Arch: libreoffice-fresh-sdk, "
                         "Debian/Ubuntu: libreofficekit-dev) or set LOK_INCLUDE_DIR.")
@@ -52,6 +56,10 @@ endif()
 
 # Dictionaries and word lists live here once installed.
 set(PENWRIGHT_DATA_INSTALL_DIR "${CMAKE_INSTALL_PREFIX}/share/penwright")
+if(WIN32)
+    # LibreOfficeKitInit.h pulls in <windows.h>; keep its macros out of our way.
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+endif()
 
 add_library(penwright_engine STATIC
     src/lokengine.cpp
@@ -94,6 +102,12 @@ add_executable(penwright
     src/documentprinter.cpp
     src/penwright.qrc
 )
+if(WIN32)
+    # A window app (no console), with the Penwright icon and version on the .exe.
+    configure_file(packaging/windows/penwright.rc.in ${CMAKE_CURRENT_BINARY_DIR}/penwright.rc @ONLY)
+    target_sources(penwright PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/penwright.rc)
+    set_target_properties(penwright PROPERTIES WIN32_EXECUTABLE ON)
+endif()
 target_link_libraries(penwright PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6)
 if(HAVE_KF6)
     target_compile_definitions(penwright PRIVATE HAVE_KF6=1)
