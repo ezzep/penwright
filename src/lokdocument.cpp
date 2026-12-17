@@ -118,6 +118,12 @@ LokDocument::LokDocument(lok::Document *doc)
     m_bgra = m_doc->getTileMode() == LOK_TILEMODE_BGRA;
     m_doc->registerCallback(&LokDocument::callback, this);
     refreshSize();
+    m_nudgeTimer.setInterval(25);
+    connect(&m_nudgeTimer, &QTimer::timeout, this, [this] {
+        if (--m_nudgesLeft <= 0)
+            m_nudgeTimer.stop();
+        m_doc->getView(); // takes and releases the engine's lock, which wakes its main loop
+    });
     // Should the engine never say it's ready, don't hold commands forever.
     QTimer::singleShot(3000, this, &LokDocument::markReady);
 }
@@ -160,12 +166,23 @@ void LokDocument::postKey(int type, int charCode, int keyCode)
 {
     activate();
     m_doc->postKeyEvent(type, charCode, keyCode);
+    nudge();
 }
 
 void LokDocument::postMouse(int type, const QPoint &twips, int count, int buttons, int modifiers)
 {
     activate();
     m_doc->postMouseEvent(type, twips.x(), twips.y(), count, buttons, modifiers);
+    nudge();
+}
+
+void LokDocument::nudge()
+{
+#ifdef Q_OS_WIN
+    m_nudgesLeft = 12; // about 0.3 s
+    if (!m_nudgeTimer.isActive())
+        m_nudgeTimer.start();
+#endif
 }
 
 void LokDocument::setVisibleArea(const QRect &twips)
@@ -217,6 +234,7 @@ void LokDocument::uno(const QByteArray &command, const QByteArray &jsonArgs)
     activate();
     static const bool debug = qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_CALLBACKS");
     m_doc->postUnoCommand(command.constData(), jsonArgs.isEmpty() ? nullptr : jsonArgs.constData(), debug);
+    nudge();
 }
 
 bool LokDocument::saveAs(const QString &path, const QString &format, bool takeOwnership, QString *error)

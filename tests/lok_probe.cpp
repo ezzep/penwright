@@ -121,8 +121,20 @@ int main(int argc, char **argv)
     // UNO commands: with and without a "finished" notice, then keyboard selection.
     doc->postUnoCommand(".uno:SelectAll", nullptr, false);
     wait(2, pump);
+    std::printf("%7.2f selection type before any further call %d\n", now(), doc->getSelectionType());
+    doc->postUnoCommand(".uno:GoToEndOfDoc", nullptr, false);
+    for (int i = 0; i < 20; ++i) { // the nudge Penwright uses on Windows
+        wait(0.025, pump);
+        doc->getView();
+    }
+    std::printf("%7.2f after GoToEndOfDoc + nudges: selection type %d\n", now(), doc->getSelectionType());
+    doc->postUnoCommand(".uno:SelectAll", nullptr, false);
+    for (int i = 0; i < 20; ++i) {
+        wait(0.025, pump);
+        doc->getView();
+    }
     char *t1 = doc->getTextSelection("text/plain;charset=utf-8", nullptr);
-    std::printf("%7.2f after SelectAll (no notify): [%s], selection type %d\n", now(), t1 ? t1 : "(null)", doc->getSelectionType());
+    std::printf("%7.2f after SelectAll + nudges: [%s], selection type %d\n", now(), t1 ? t1 : "(null)", doc->getSelectionType());
     doc->postKeyEvent(LOK_KEYEVENT_KEYINPUT, 0, 1024 /* END */);
     doc->postKeyEvent(LOK_KEYEVENT_KEYUP, 0, 1024);
     doc->postKeyEvent(LOK_KEYEVENT_KEYINPUT, 0, 1026 | 4096 /* shift+HOME */);

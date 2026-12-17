@@ -37,9 +37,11 @@ OutputDir={#OutputDir}
 OutputBaseFilename=Penwright-{#AppVersion}-Setup
 SetupIconFile=penwright.ico
 UninstallDisplayIcon={app}\bin\penwright.exe
-Compression=lzma2/ultra64
+; The 32-bit compiler runs out of memory on ~800 MB with ultra64; compress in a separate
+; (64-bit) process with the "max" preset instead.
+Compression=lzma2/max
 SolidCompression=yes
-LZMANumBlockThreads=4
+LZMAUseSeparateProcess=yes
 WizardStyle=modern
 ChangesAssociations=yes
 CloseApplications=yes
