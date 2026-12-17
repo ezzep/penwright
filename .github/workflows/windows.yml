@@ -81,25 +81,7 @@ jobs:
       - name: Build and lay out the files
         run: packaging/windows/build.sh "${{ steps.loprog.outputs.dir }}" "$PWD/stage"
 
-      - name: Probe LibreOfficeKit directly (diagnosis only)
-        timeout-minutes: 6
-        env:
-          LOK_ALLOWLIST_LANGUAGES: en_US
-        run: |
-          lo='${{ github.workspace }}\stage\libreoffice\program'
-          for mode in sleep pump; do
-            echo "=== $mode"
-            rc=0; timeout -k 5 60 build-windows/lok_probe.exe "$lo" "file:///D:/probe-$mode" $mode "D:/out-$mode" > probe-$mode.txt 2>&1 || rc=$?
-            grep -v ' callback ' probe-$mode.txt
-            echo "callbacks after typing (not state changes):"; awk '/typing/{on=1} on' probe-$mode.txt | grep ' callback ' | grep -v ' callback 8: ' | head -n 40
-            echo "log callbacks:"; grep ' callback 70: ' probe-$mode.txt | head
-            echo "callback types:"; grep -o ' callback [0-9]*' probe-$mode.txt | sort | uniq -c | sort -rn | head -n 25
-            echo "exit $rc"
-          done
-          exit 0
-
       - name: Check the installed layout converts a Word Pro file on its own
-        continue-on-error: true  # while the Windows port is being brought up
         run: |
           # No PENWRIGHT_LO_PATH here: penwright.exe must find the LibreOffice beside it.
           stage/bin/penwright.exe --version
@@ -125,13 +107,23 @@ jobs:
           path: installer/*.exe
           compression-level: 0
 
+      - name: Install it quietly and convert a file with the installed copy
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installer\*.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/DIR=D:\pw-installed', '/LOG=D:\pw-setup.log'
+          if ($p.ExitCode -ne 0) { Get-Content D:\pw-setup.log -Tail 40; exit $p.ExitCode }
+          New-Item -ItemType Directory -Force D:\pw-smoke | Out-Null
+          Copy-Item tests\data\lwp\formatting.lwp D:\pw-smoke\
+          $c = Start-Process D:\pw-installed\bin\penwright.exe -Wait -PassThru -ArgumentList '--convert', '--to', 'pdf', 'D:\pw-smoke\formatting.lwp'
+          Get-ChildItem D:\pw-smoke
+          if (-not (Test-Path D:\pw-smoke\formatting.pdf)) { Write-Error "The installed Penwright did not convert the file (exit $($c.ExitCode))"; exit 1 }
+
       - name: Run the tests against the bundled LibreOffice
         timeout-minutes: 30
-        continue-on-error: true  # while the Windows port is being brought up
         env:
           PENWRIGHT_LO_PATH: ${{ github.workspace }}\stage\libreoffice\program
           QT_QPA_PLATFORM: offscreen
-          PENWRIGHT_TRACE: 1
         run: |
           # The grammar launch test needs a real LanguageTool, which this build doesn't carry.
           # Each test writes its log to a file (its console output gets lost on Windows).

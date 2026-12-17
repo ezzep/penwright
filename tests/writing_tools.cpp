@@ -319,6 +319,9 @@ private Q_SLOTS:
 
     void grammarComesFromLanguageTool()
     {
+#ifdef Q_OS_WIN
+        QSKIP("The Windows build doesn't ship LanguageTool");
+#endif
         auto doc = newDocument(QStringLiteral("Yesterday he walked. He go to the store."));
         QVERIFY(doc);
         const auto grammar = [](const QJsonArray &m) {
