@@ -76,4 +76,5 @@ done
 
 cp "$src/LICENSE" "$stage/LICENSE.txt"
 du -sh "$stage"
-du -sh "$stage"/* "$stage"/libreoffice/* "$stage"/libreoffice/program/* "$stage"/libreoffice/share/* 2>/dev/null | sort -h | tail -n 40
+(cd "$stage" && du -h --max-depth=3 . | sort -h | tail -n 40)
+(cd "$stage/libreoffice/program" && ls -S -l | head -n 25)
