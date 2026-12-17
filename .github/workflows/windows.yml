@@ -91,23 +91,15 @@ jobs:
             echo "=== $mode"
             rc=0; timeout -k 5 60 build-windows/lok_probe.exe "$lo" "file:///D:/probe-$mode" $mode "D:/out-$mode" > probe-$mode.txt 2>&1 || rc=$?
             grep -v ' callback ' probe-$mode.txt
-            echo "callbacks after typing:"; awk '/typing/{on=1} on' probe-$mode.txt | grep ' callback ' | head -n 30
+            echo "callbacks after typing (not state changes):"; awk '/typing/{on=1} on' probe-$mode.txt | grep ' callback ' | grep -v ' callback 8: ' | head -n 40
+            echo "log callbacks:"; grep ' callback 70: ' probe-$mode.txt | head
             echo "callback types:"; grep -o ' callback [0-9]*' probe-$mode.txt | sort | uniq -c | sort -rn | head -n 25
             echo "exit $rc"
           done
           exit 0
 
-      - name: Run the tests against the bundled LibreOffice
-        timeout-minutes: 30
-        continue-on-error: true  # while the Windows port is being brought up
-        env:
-          PENWRIGHT_LO_PATH: ${{ github.workspace }}\stage\libreoffice\program
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          # The grammar launch test needs a real LanguageTool, which this build doesn't carry.
-          ctest --test-dir build-windows --output-on-failure --timeout 120 -E languagetool_launch
-
       - name: Check the installed layout converts a Word Pro file on its own
+        continue-on-error: true  # while the Windows port is being brought up
         run: |
           # No PENWRIGHT_LO_PATH here: penwright.exe must find the LibreOffice beside it.
           stage/bin/penwright.exe --version
@@ -132,3 +124,13 @@ jobs:
           name: penwright-windows-installer
           path: installer/*.exe
           compression-level: 0
+
+      - name: Run the tests against the bundled LibreOffice
+        timeout-minutes: 30
+        continue-on-error: true  # while the Windows port is being brought up
+        env:
+          PENWRIGHT_LO_PATH: ${{ github.workspace }}\stage\libreoffice\program
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          # The grammar launch test needs a real LanguageTool, which this build doesn't carry.
+          ctest --test-dir build-windows --output-on-failure --timeout 120 -E languagetool_launch

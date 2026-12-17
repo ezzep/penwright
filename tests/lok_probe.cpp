@@ -89,9 +89,7 @@ int main(int argc, char **argv)
     wait(3, pump);
     std::printf("%7.2f callbacks so far %d; select all\n", now(), g_count.load());
     std::string base = argc > 4 ? argv[4] : "probe";
-    const auto savedText = [&](const char *tag) {
-        const std::string path = base + "-" + tag + ".txt";
-        const bool ok = doc->saveAs(path.c_str(), "txt", "");
+    const auto readFile = [](const std::string &path) {
         std::string text;
         if (FILE *f = std::fopen(path.c_str(), "rb")) {
             char b[512];
@@ -100,17 +98,44 @@ int main(int argc, char **argv)
             text = b;
             std::fclose(f);
         }
-        std::printf("%7.2f saved (%s, ok %d): [%s]\n", now(), tag, ok, text.c_str());
+        return text;
     };
-    savedText("keys");
-    doc->postWindowExtTextInputEvent(0, LOK_EXT_TEXTINPUT, " World");
-    doc->postWindowExtTextInputEvent(0, LOK_EXT_TEXTINPUT_END, " World");
-    wait(3, pump);
-    savedText("extinput");
+    // Paths in several spellings, to see which ones saveAs takes here.
+    std::string native = base;
+#ifdef _WIN32
+    for (char &ch : native)
+        if (ch == '/')
+            ch = '\\';
+#endif
+    struct Try { const char *tag; std::string url; std::string file; };
+    const Try tries[] = {
+        {"slash", base + "-slash.txt", base + "-slash.txt"},
+        {"native", native + "-native.txt", base + "-native.txt"},
+        {"url", "file:///" + base + "-url.txt", base + "-url.txt"},
+    };
+    for (const Try &t : tries) {
+        const bool ok = doc->saveAs(t.url.c_str(), "txt", "");
+        std::printf("%7.2f saveAs %s (%s): ok %d, file [%s] error [%s]\n", now(), t.tag, t.url.c_str(), ok, readFile(t.file).c_str(),
+                    office->getError() ? office->getError() : "");
+    }
+    // UNO commands: with and without a "finished" notice, then keyboard selection.
+    doc->postUnoCommand(".uno:SelectAll", nullptr, false);
+    wait(2, pump);
+    char *t1 = doc->getTextSelection("text/plain;charset=utf-8", nullptr);
+    std::printf("%7.2f after SelectAll (no notify): [%s], selection type %d\n", now(), t1 ? t1 : "(null)", doc->getSelectionType());
+    doc->postKeyEvent(LOK_KEYEVENT_KEYINPUT, 0, 1024 /* END */);
+    doc->postKeyEvent(LOK_KEYEVENT_KEYUP, 0, 1024);
+    doc->postKeyEvent(LOK_KEYEVENT_KEYINPUT, 0, 1026 | 4096 /* shift+HOME */);
+    doc->postKeyEvent(LOK_KEYEVENT_KEYUP, 0, 1026 | 4096);
+    wait(2, pump);
+    char *t2 = doc->getTextSelection("text/plain;charset=utf-8", nullptr);
+    char *t3 = doc->getTextSelection("text/plain;charset=utf-16", nullptr);
+    std::printf("%7.2f after shift+Home: utf-8 [%s] utf-16 %s, selection type %d\n", now(), t2 ? t2 : "(null)", t3 ? "non-null" : "(null)",
+                doc->getSelectionType());
+    doc->postUnoCommand(".uno:Bold", nullptr, true);
+    wait(2, pump);
     std::printf("%7.2f callbacks so far %d\n", now(), g_count.load());
-    doc->postUnoCommand(".uno:SelectAll", nullptr, true);
-    wait(3, pump);
-    char *text = doc->getTextSelection("text/plain;charset=utf-8", nullptr);
+    doc->postUnoCommand(".uno:SelectAll", nullptr, true);    char *text = doc->getTextSelection("text/plain;charset=utf-8", nullptr);
     std::printf("%7.2f selection: [%s]\n", now(), text ? text : "(null)");
     long w = 0, h = 0;
     doc->getDocumentSize(&w, &h);
