@@ -127,6 +127,11 @@ install(FILES data/wordlists/biblical-en.txt DESTINATION ${PENWRIGHT_DATA_INSTAL
 if(BUILD_TESTING)
     enable_testing()
     find_package(Qt6 REQUIRED COMPONENTS Test)
+    # Not a test: a tool for checking LibreOfficeKit by hand on a new platform.
+    add_executable(lok_probe tests/lok_probe.cpp)
+    target_include_directories(lok_probe PRIVATE ${LOK_INCLUDE_DIR})
+    target_compile_definitions(lok_probe PRIVATE LOK_USE_UNSTABLE_API)
+    target_link_libraries(lok_probe PRIVATE ${CMAKE_DL_LIBS})
     add_executable(engine_smoke tests/engine_smoke.cpp)
     target_link_libraries(engine_smoke PRIVATE penwright_engine Qt6::Test)
     add_test(NAME engine_smoke COMMAND engine_smoke)
