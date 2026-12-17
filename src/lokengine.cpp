@@ -14,6 +14,8 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+#include <cstdio>
+
 LokEngine &LokEngine::instance()
 {
     static LokEngine engine;
@@ -133,7 +135,16 @@ bool LokEngine::start(QString *error)
 
     // lok_init wants native separators: on Windows it appends "\\..\\URE\\bin" etc. to it.
     const QByteArray dir = QFile::encodeName(QDir::toNativeSeparators(programDir()));
+    const bool trace = qEnvironmentVariableIsSet("PENWRIGHT_TRACE");
+    if (trace) {
+        std::fprintf(stderr, "penwright: starting LibreOffice from %s, profile %s\n", dir.constData(), profileUrl.constData());
+        std::fflush(stderr);
+    }
     lok::Office *office = lok::lok_cpp_init(dir.constData(), profileUrl.constData());
+    if (trace) {
+        std::fprintf(stderr, "penwright: lok_init returned %p\n", static_cast<void *>(office));
+        std::fflush(stderr);
+    }
     if (!office) {
         m_lastError = QStringLiteral("Could not start the LibreOffice engine from %1. "
                                      "Is LibreOffice installed? Set PENWRIGHT_LO_PATH to its program folder.")
