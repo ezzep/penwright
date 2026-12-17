@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "thesaurus.h"
+#include "lokengine.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -14,6 +15,8 @@ QString Thesaurus::findDefault()
         QStringLiteral("/usr/share/myspell/dicts/th_en_US_v2.idx"), // older layouts
         QStringLiteral("/usr/lib/libreoffice/share/extensions/dict-en/th_en_US_v2.idx"),
         QStringLiteral("/opt/libreoffice/share/extensions/dict-en/th_en_US_v2.idx"),
+        // The Mac LibreOffice keeps its share folder in Contents/Resources, beside Frameworks.
+        LokEngine::programDir() + QStringLiteral("/../Resources/extensions/dict-en/th_en_US_v2.idx"),
     };
     for (const QString &c : candidates) {
         if (!c.isEmpty() && QFileInfo::exists(c))

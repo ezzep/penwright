@@ -139,6 +139,21 @@ This pulls in Qt 6, the KDE Frameworks it needs, `libreoffice-fresh`, the `mythe
 thesaurus and `languagetool`, builds
 Penwright, runs its tests, and installs it. Start it from the app menu or with `penwright`.
 
+## Install on a Mac
+
+The Mac version is one self-contained app: LibreOffice, Qt and the icons are all inside
+`Penwright.app`, so nothing else needs installing. It runs on Apple silicon Macs (M1 and
+later) with macOS 15 Sequoia or newer.
+
+Download `Penwright-*-mac-apple-silicon.dmg` from a release (or from the `penwright-mac-dmg`
+artifact of a run of the **macos** workflow), open it, and drag Penwright to Applications.
+The app isn't signed with an Apple Developer account, so macOS blocks the first launch:
+open System Settings > Privacy & Security and click **Open Anyway**. The disk image has a
+"How to open Penwright.txt" with the details. Grammar checking needs LanguageTool from
+Homebrew (`brew install languagetool`); spelling and the thesaurus work without it.
+
+The app is built by `.github/workflows/macos.yml` with `packaging/macos/make-app.sh`.
+
 ## Build for development
 
 ```sh

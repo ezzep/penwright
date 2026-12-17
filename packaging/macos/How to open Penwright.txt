@@ -1,0 +1,30 @@
+How to install and open Penwright on a Mac
+==========================================
+
+1. Drag Penwright onto the Applications folder in this window.
+
+2. Open your Applications folder and double-click Penwright.
+
+   The first time, macOS says it can't check Penwright for malicious software
+   (Penwright isn't registered with Apple, which costs $99 a year). That's expected.
+   Click "Done" (or "OK"), then:
+
+   - Open System Settings, choose "Privacy & Security", scroll down to the
+     message about Penwright, and click "Open Anyway". Enter your password if asked,
+     then click "Open Anyway" once more.
+
+   On macOS 14 (Sonoma) or older you can instead Control-click Penwright in
+   Applications, choose "Open", then click "Open" in the box that appears.
+
+   You only do this once. After that Penwright opens like any other app.
+
+If macOS says Penwright "is damaged and can't be opened", open the Terminal app
+and paste this line, then press Return:
+
+    xattr -dr com.apple.quarantine /Applications/Penwright.app
+
+Grammar checking (optional)
+---------------------------
+Spelling and the thesaurus work out of the box. For grammar suggestions, install
+LanguageTool with Homebrew (https://brew.sh):  brew install languagetool
+Penwright starts it by itself the next time it opens.

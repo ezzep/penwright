@@ -711,6 +711,15 @@ QStringList findCatalogs(const QString &homeDir)
             }
         }
     }
+    // Logos for Mac keeps its data in ~/Library/Application Support/Logos4/Data/<account>.
+    for (const QString &app : {QStringLiteral("Logos4"), QStringLiteral("Verbum")}) {
+        const QDir data(home + QStringLiteral("/Library/Application Support/") + app + QStringLiteral("/Data"));
+        for (const QString &account : data.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            const QFileInfo db(data.filePath(account) + QStringLiteral("/LibraryCatalog/catalog.db"));
+            if (db.isFile())
+                found << db;
+        }
+    }
     std::sort(found.begin(), found.end(),
               [](const QFileInfo &a, const QFileInfo &b) { return a.lastModified() > b.lastModified(); });
     QStringList paths;

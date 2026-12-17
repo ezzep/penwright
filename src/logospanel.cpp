@@ -361,6 +361,11 @@ void LogosPanel::openBook(const QString &resourceId, const Logos::Reference *ref
         QProcess::startDetached(program, args);
         return;
     }
+#ifdef Q_OS_MACOS
+    // Logos for Mac registers the logosres: link type, so the system hands the link straight to it.
+    if (QDesktopServices::openUrl(QUrl(link)))
+        return;
+#endif
     // Straight into the Logos program, when we can find it: works offline and skips the browser.
     if (const auto app = Logos::findApp(catalogPath(), QStandardPaths::findExecutable(QStringLiteral("wine")))) {
         const QStringList cmd = app->command(link);
