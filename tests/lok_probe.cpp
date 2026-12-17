@@ -88,6 +88,26 @@ int main(int argc, char **argv)
     }
     wait(3, pump);
     std::printf("%7.2f callbacks so far %d; select all\n", now(), g_count.load());
+    std::string base = argc > 4 ? argv[4] : "probe";
+    const auto savedText = [&](const char *tag) {
+        const std::string path = base + "-" + tag + ".txt";
+        const bool ok = doc->saveAs(path.c_str(), "txt", "");
+        std::string text;
+        if (FILE *f = std::fopen(path.c_str(), "rb")) {
+            char b[512];
+            size_t n = std::fread(b, 1, sizeof b - 1, f);
+            b[n] = 0;
+            text = b;
+            std::fclose(f);
+        }
+        std::printf("%7.2f saved (%s, ok %d): [%s]\n", now(), tag, ok, text.c_str());
+    };
+    savedText("keys");
+    doc->postWindowExtTextInputEvent(0, LOK_EXT_TEXTINPUT, " World");
+    doc->postWindowExtTextInputEvent(0, LOK_EXT_TEXTINPUT_END, " World");
+    wait(3, pump);
+    savedText("extinput");
+    std::printf("%7.2f callbacks so far %d\n", now(), g_count.load());
     doc->postUnoCommand(".uno:SelectAll", nullptr, true);
     wait(3, pump);
     char *text = doc->getTextSelection("text/plain;charset=utf-8", nullptr);

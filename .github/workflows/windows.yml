@@ -89,8 +89,9 @@ jobs:
           lo='${{ github.workspace }}\stage\libreoffice\program'
           for mode in sleep pump; do
             echo "=== $mode"
-            rc=0; timeout -k 5 60 build-windows/lok_probe.exe "$lo" "file:///D:/probe-$mode" $mode > probe-$mode.txt 2>&1 || rc=$?
+            rc=0; timeout -k 5 60 build-windows/lok_probe.exe "$lo" "file:///D:/probe-$mode" $mode "D:/out-$mode" > probe-$mode.txt 2>&1 || rc=$?
             grep -v ' callback ' probe-$mode.txt
+            echo "callbacks after typing:"; awk '/typing/{on=1} on' probe-$mode.txt | grep ' callback ' | head -n 30
             echo "callback types:"; grep -o ' callback [0-9]*' probe-$mode.txt | sort | uniq -c | sort -rn | head -n 25
             echo "exit $rc"
           done

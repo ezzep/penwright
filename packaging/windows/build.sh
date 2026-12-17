@@ -65,6 +65,23 @@ ls "$stage/share/icons"
 cp -r "$(dirname "$lo_program")" "$stage/libreoffice"
 [ -f "$stage/libreoffice/program/mergedlo.dll" ] || [ -f "$stage/libreoffice/program/sofficeapp.dll" ] \
     || { echo "LibreOffice copy has no mergedlo.dll"; exit 1; }
+# Penwright uses LibreOffice in American English for word processing, so leave out the
+# other languages' menus and dictionaries, extra icon themes and the help pages. (This
+# is what installing LibreOffice without language packs gives you.)
+lo=$stage/libreoffice
+for d in "$lo"/share/extensions/*/; do
+    case $(basename "$d") in dict-en) ;; *) rm -rf "$d" ;; esac
+done
+for d in "$lo"/program/resource/*/; do
+    case $(basename "$d") in en_US|en-US|common) ;; *) rm -rf "$d" ;; esac
+done
+find "$lo/share/registry/res" -name '*.xcd' ! -name '*en-US*' ! -name '*en_US*' -delete 2>/dev/null || true
+for z in "$lo"/share/config/images_*.zip; do
+    case $(basename "$z") in images_colibre.zip|images_colibre_dark.zip) ;; *) rm -f "$z" ;; esac
+done
+rm -rf "$lo/help" "$lo/readmes"
+ls "$lo/share/extensions" "$lo/share/registry/res" 2>/dev/null || true
+
 # LibreOffice's own installer puts the Visual C++ runtime into Windows; carry it instead.
 for dll in vcruntime140.dll vcruntime140_1.dll msvcp140.dll msvcp140_1.dll msvcp140_2.dll \
            msvcp140_atomic_wait.dll msvcp140_codecvt_ids.dll concrt140.dll; do
