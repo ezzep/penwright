@@ -319,6 +319,9 @@ private Q_SLOTS:
 
     void grammarComesFromLanguageTool()
     {
+#ifdef Q_OS_WIN
+        QSKIP("The Windows build doesn't ship LanguageTool");
+#endif
         auto doc = newDocument(QStringLiteral("Yesterday he walked. He go to the store."));
         QVERIFY(doc);
         const auto grammar = [](const QJsonArray &m) {
@@ -356,7 +359,7 @@ int main(int argc, char **argv)
     WritingToolsTest test;
     const int rc = QTest::qExec(&test, argc, argv);
     fflush(nullptr);
-    std::_Exit(rc);
+    LokEngine::exitNow(rc);
 }
 
 #include "writing_tools.moc"

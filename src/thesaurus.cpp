@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "thesaurus.h"
+#include "lokengine.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -10,6 +11,8 @@ QString Thesaurus::findDefault()
     const QString env = qEnvironmentVariable("PENWRIGHT_THESAURUS");
     const QStringList candidates = {
         env,
+        // The thesaurus that comes with the LibreOffice we run (the one Windows uses).
+        LokEngine::programDir() + QStringLiteral("/../share/extensions/dict-en/th_en_US_v2.idx"),
         QStringLiteral("/usr/share/mythes/th_en_US_v2.idx"),        // Arch (mythes-en), Debian/Ubuntu
         QStringLiteral("/usr/share/myspell/dicts/th_en_US_v2.idx"), // older layouts
         QStringLiteral("/usr/lib/libreoffice/share/extensions/dict-en/th_en_US_v2.idx"),

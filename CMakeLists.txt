@@ -45,6 +45,10 @@ message(STATUS "KDE Frameworks 6 interface: ${HAVE_KF6}")
 find_path(LOK_INCLUDE_DIR LibreOfficeKit/LibreOfficeKit.hxx
           PATH_SUFFIXES libreoffice
           HINTS /usr/include /usr/lib/libreoffice/sdk/include /opt/libreoffice/sdk/include)
+if(NOT LOK_INCLUDE_DIR AND WIN32)
+    # LibreOffice for Windows ships no LibreOfficeKit headers; use our copy.
+    set(LOK_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libreofficekit" CACHE PATH "" FORCE)
+endif()
 if(NOT LOK_INCLUDE_DIR)
     message(FATAL_ERROR "LibreOfficeKit headers not found. Install them (Arch: libreoffice-fresh-sdk, "
                         "Debian/Ubuntu: libreofficekit-dev) or set LOK_INCLUDE_DIR.")
@@ -52,6 +56,10 @@ endif()
 
 # Dictionaries and word lists live here once installed.
 set(PENWRIGHT_DATA_INSTALL_DIR "${CMAKE_INSTALL_PREFIX}/share/penwright")
+if(WIN32)
+    # LibreOfficeKitInit.h pulls in <windows.h>; keep its macros out of our way.
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+endif()
 
 add_library(penwright_engine STATIC
     src/lokengine.cpp
@@ -94,6 +102,12 @@ add_executable(penwright
     src/documentprinter.cpp
     src/penwright.qrc
 )
+if(WIN32)
+    # A window app (no console), with the Penwright icon and version on the .exe.
+    configure_file(packaging/windows/penwright.rc.in ${CMAKE_CURRENT_BINARY_DIR}/penwright.rc @ONLY)
+    target_sources(penwright PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/penwright.rc)
+    set_target_properties(penwright PROPERTIES WIN32_EXECUTABLE ON)
+endif()
 target_link_libraries(penwright PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6)
 if(HAVE_KF6)
     target_compile_definitions(penwright PRIVATE HAVE_KF6=1)
@@ -112,19 +126,25 @@ install(FILES data/wordlists/biblical-en.txt DESTINATION ${PENWRIGHT_DATA_INSTAL
 
 if(BUILD_TESTING)
     enable_testing()
+    set(PENWRIGHT_TEST_TIMEOUT 300 CACHE STRING "Seconds each test may take")
     find_package(Qt6 REQUIRED COMPONENTS Test)
+    # Not a test: a tool for checking LibreOfficeKit by hand on a new platform.
+    add_executable(lok_probe tests/lok_probe.cpp)
+    target_include_directories(lok_probe PRIVATE ${LOK_INCLUDE_DIR})
+    target_compile_definitions(lok_probe PRIVATE LOK_USE_UNSTABLE_API)
+    target_link_libraries(lok_probe PRIVATE ${CMAKE_DL_LIBS})
     add_executable(engine_smoke tests/engine_smoke.cpp)
     target_link_libraries(engine_smoke PRIVATE penwright_engine Qt6::Test)
     add_test(NAME engine_smoke COMMAND engine_smoke)
-    set_tests_properties(engine_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+    set_tests_properties(engine_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
     add_executable(engine_gui_smoke tests/engine_gui_smoke.cpp)
     target_link_libraries(engine_gui_smoke PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
     add_test(NAME engine_gui_smoke COMMAND engine_gui_smoke)
-    set_tests_properties(engine_gui_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+    set_tests_properties(engine_gui_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
     add_executable(writing_tools tests/writing_tools.cpp)
     target_link_libraries(writing_tools PRIVATE penwright_engine Qt6::Network Qt6::Test)
     add_test(NAME writing_tools COMMAND writing_tools)
-    set_tests_properties(writing_tools PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+    set_tests_properties(writing_tools PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
     add_executable(themes tests/themes.cpp src/theme.cpp)
     target_link_libraries(themes PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
     if(HAVE_KF6)
@@ -132,7 +152,7 @@ if(BUILD_TESTING)
         target_link_libraries(themes PRIVATE KF6::I18n)
     endif()
     add_test(NAME themes COMMAND themes)
-    set_tests_properties(themes PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+    set_tests_properties(themes PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
     add_executable(batch_convert tests/batch_convert.cpp src/convertdialog.cpp)
     target_link_libraries(batch_convert PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
     if(HAVE_KF6)
@@ -152,7 +172,7 @@ if(BUILD_TESTING)
         target_link_libraries(languagetool_launch PRIVATE KF6::I18n)
     endif()
     add_test(NAME languagetool_launch COMMAND languagetool_launch)
-    set_tests_properties(languagetool_launch PROPERTIES TIMEOUT 300)
+    set_tests_properties(languagetool_launch PROPERTIES TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
     # The whole window, typed into as a person types (needs every window source).
     add_executable(typing tests/typing.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
@@ -165,7 +185,7 @@ if(BUILD_TESTING)
         target_link_libraries(typing PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
     endif()
     add_test(NAME typing COMMAND typing)
-    set_tests_properties(typing PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+    set_tests_properties(typing PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
     add_executable(find_print tests/find_print.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
@@ -177,7 +197,7 @@ if(BUILD_TESTING)
         target_link_libraries(find_print PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
     endif()
     add_test(NAME find_print COMMAND find_print)
-    set_tests_properties(find_print PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+    set_tests_properties(find_print PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
     add_executable(logos_catalog tests/logos_catalog.cpp src/logospanel.cpp)
     target_link_libraries(logos_catalog PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
     if(HAVE_KF6)
@@ -185,5 +205,5 @@ if(BUILD_TESTING)
         target_link_libraries(logos_catalog PRIVATE KF6::I18n)
     endif()
     add_test(NAME logos_catalog COMMAND logos_catalog)
-    set_tests_properties(logos_catalog PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
+    set_tests_properties(logos_catalog PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
 endif()

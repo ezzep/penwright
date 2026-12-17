@@ -285,9 +285,15 @@ void LogosPanel::loadCatalog()
     m_triedLoad = true;
     const QString path = catalogPath();
     if (path.isEmpty()) {
+#ifdef Q_OS_WIN
+        showMessage(i18n("Penwright could not find your Logos library. Choose its catalog.db, under "
+                         "AppData\\Local\\Logos\\Data\\<id>\\LibraryCatalog in your user folder."),
+                    true);
+#else
         showMessage(i18n("Penwright could not find your Logos library. Choose its catalog.db, in the Wine "
                          "prefix under drive_c/users/<you>/AppData/Local/Logos/Data/<id>/LibraryCatalog."),
                     true);
+#endif
         return;
     }
     m_loading = true;
@@ -367,10 +373,12 @@ void LogosPanel::openBook(const QString &resourceId, const Logos::Reference *ref
         QProcess process;
         process.setProgram(cmd.first());
         process.setArguments(cmd.mid(1));
-        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        env.insert(QStringLiteral("WINEPREFIX"), app->prefix);
-        env.insert(QStringLiteral("WINEDEBUG"), QStringLiteral("-all"));
-        process.setProcessEnvironment(env);
+        if (!app->prefix.isEmpty()) {
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("WINEPREFIX"), app->prefix);
+            env.insert(QStringLiteral("WINEDEBUG"), QStringLiteral("-all"));
+            process.setProcessEnvironment(env);
+        }
         process.setStandardOutputFile(QProcess::nullDevice());
         process.setStandardErrorFile(QProcess::nullDevice());
         if (process.startDetached())

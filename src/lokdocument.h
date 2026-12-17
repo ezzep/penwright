@@ -94,8 +94,11 @@ private:
     /// Makes this document's view the engine's current one. LibreOffice sends commands to the
     /// current view, so with several windows open every call must select its own view first.
     void activate() const;
+    /// Makes LibreOffice treat this document's window as the active one again (see uno()).
+    void reactivateFrame();
 
     std::unique_ptr<lok::Document> m_doc;
+    int m_spareViewId = -1;
     QSize m_size;
     QRect m_visibleArea;
     // LibreOffice drops UNO commands sent before the new view is up, so hold them until it is.

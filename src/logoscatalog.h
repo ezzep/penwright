@@ -106,11 +106,16 @@ QString appLinkFor(const QString &resourceId, const Reference *reference = nullp
 
 /// The Logos program under Wine that a catalog.db belongs to.
 struct LogosApp {
-    QString wine;   ///< the Wine to run it with (the installer's own Wine when it has one)
+    QString wine;   ///< the Wine to run it with (the installer's own Wine when it has one); empty on Windows
     QString prefix; ///< the Wine prefix (the folder holding drive_c)
     QString exe;    ///< Logos.exe (or Verbum.exe) inside the prefix
     /// The command that opens @p link in Logos; WINEPREFIX must be set to prefix.
-    QStringList command(const QString &link) const { return {wine, exe, link}; }
+    QStringList command(const QString &link) const
+    {
+        if (wine.isEmpty())
+            return {exe, link};
+        return {wine, exe, link};
+    }
 };
 /// Finds Logos.exe and the Wine to run it with from the path of its catalog.db.
 /// @p pathWine is the Wine on PATH, used when the install has no Wine of its own.

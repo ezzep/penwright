@@ -75,6 +75,6 @@ int main(int argc, char **argv)
     EngineGuiSmoke test;
     const int rc = QTest::qExec(&test, argc, argv);
     fflush(nullptr);
-    std::_Exit(rc);
+    LokEngine::exitNow(rc);
 }
 #include "engine_gui_smoke.moc"

@@ -168,6 +168,21 @@ void LokDocument::postMouse(int type, const QPoint &twips, int count, int button
     m_doc->postMouseEvent(type, twips.x(), twips.y(), count, buttons, modifiers);
 }
 
+void LokDocument::reactivateFrame()
+{
+    // LibreOffice sends UNO commands to the desktop's "active frame". On Windows its hidden
+    // document windows don't keep that status (there is no real focus to hold it): commands
+    // fail with "Failed to dispatch", or go to the last document opened. Switching views is
+    // what sets the active frame, so keep a spare view of the document to switch through.
+    if (m_spareViewId < 0) {
+        m_spareViewId = m_doc->createView();
+        if (m_spareViewId < 0)
+            return;
+    }
+    m_doc->setView(m_spareViewId);
+    m_doc->setView(m_viewId);
+}
+
 void LokDocument::setVisibleArea(const QRect &twips)
 {
     if (twips.isEmpty() || twips == m_visibleArea)
@@ -216,7 +231,13 @@ void LokDocument::uno(const QByteArray &command, const QByteArray &jsonArgs)
     }
     activate();
     static const bool debug = qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_CALLBACKS");
-    m_doc->postUnoCommand(command.constData(), jsonArgs.isEmpty() ? nullptr : jsonArgs.constData(), debug);
+    const char *args = jsonArgs.isEmpty() ? nullptr : jsonArgs.constData();
+#ifdef Q_OS_WIN
+    // On Windows the desktop's "active frame" (where UNO commands go) isn't kept: commands
+    // either fail or land in another open document. Point it at this one every time.
+    reactivateFrame();
+#endif
+    m_doc->postUnoCommand(command.constData(), args, debug);
 }
 
 bool LokDocument::saveAs(const QString &path, const QString &format, bool takeOwnership, QString *error)
