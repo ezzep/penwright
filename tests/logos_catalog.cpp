@@ -173,13 +173,13 @@ private Q_SLOTS:
         const QString logosDir = local.filePath(QStringLiteral("Logos"));
         const QString winCatalog = logosDir + QStringLiteral("/Data/x1y2z3/LibraryCatalog/catalog.db");
         makeCatalog(winCatalog, false);
-        QFile exe(logosDir + QStringLiteral("/Logos.exe"));
-        QVERIFY(exe.open(QIODevice::WriteOnly));
-        exe.close();
+        QFile winExe(logosDir + QStringLiteral("/Logos.exe"));
+        QVERIFY(winExe.open(QIODevice::WriteOnly));
+        winExe.close();
         const auto winApp = Logos::findApp(winCatalog, QString());
         QVERIFY(winApp);
         QVERIFY(winApp->wine.isEmpty());
-        QCOMPARE(QDir::fromNativeSeparators(winApp->exe), exe.fileName());
+        QCOMPARE(QDir::fromNativeSeparators(winApp->exe), winExe.fileName());
         QCOMPARE(winApp->command(QStringLiteral("logosres:esv")), (QStringList{winApp->exe, QStringLiteral("logosres:esv")}));
         QSKIP("The rest is about Logos under Wine on Linux");
 #endif
