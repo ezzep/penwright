@@ -47,7 +47,7 @@ int main(int argc, char **argv)
         app.setApplicationVersion(QStringLiteral(PENWRIGHT_VERSION));
         const int rc = ConvertCli::run(app.arguments());
         fflush(nullptr);
-        std::_Exit(rc);
+        LokEngine::exitNow(rc);
     }
 
     QApplication app(argc, argv);
@@ -159,5 +159,5 @@ int main(int argc, char **argv)
     LokEngine::instance().shutdown();
     LanguageToolServer::instance().stop();
     fflush(nullptr);
-    std::_Exit(rc);
+    LokEngine::exitNow(rc);
 }

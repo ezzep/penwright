@@ -380,7 +380,7 @@ int main(int argc, char **argv)
     LogosCatalogTest test;
     const int rc = QTest::qExec(&test, argc, argv);
     fflush(nullptr);
-    std::_Exit(rc);
+    LokEngine::exitNow(rc);
 }
 
 #include "logos_catalog.moc"

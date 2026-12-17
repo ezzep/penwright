@@ -19,6 +19,15 @@
 static std::atomic<int> g_count{0};
 static auto g_start = std::chrono::steady_clock::now();
 
+[[noreturn]] static void quit(int code)
+{
+    std::fflush(nullptr);
+#ifdef _WIN32
+    TerminateProcess(GetCurrentProcess(), UINT(code));
+#endif
+    std::_Exit(code);
+}
+
 static double now()
 {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - g_start).count();
@@ -76,7 +85,7 @@ int main(int argc, char **argv)
     lok::Document *doc = office->documentLoad("private:factory/swriter", "");
     std::printf("%7.2f load: %p %s\n", now(), static_cast<void *>(doc), doc ? "" : office->getError());
     if (!doc)
-        std::_Exit(1);
+        quit(1);
     doc->initializeForRendering("{}");
     doc->registerCallback(callback, const_cast<char *>("doc"));
     std::printf("%7.2f views %d, view %d\n", now(), doc->getViewsCount(), doc->getView());
@@ -175,5 +184,5 @@ int main(int argc, char **argv)
     for (size_t i = 0; i < sizeof buf; i += 4)
         nonWhite += (buf[i] < 200 || buf[i + 1] < 200 || buf[i + 2] < 200);
     std::printf("%7.2f size %ldx%ld, painted tile has %d dark pixels, callbacks %d\n", now(), w, h, nonWhite, g_count.load());
-    std::_Exit(text && std::strstr(text, "Hello") ? 0 : 3);
+    quit(text && std::strstr(text, "Hello") ? 0 : 3);
 }

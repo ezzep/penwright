@@ -336,6 +336,6 @@ int main(int argc, char **argv)
     // LibreOffice's static destructors crash if they run after the engine is shut down,
     // so leave without running them (the same as the app does).
     fflush(nullptr);
-    std::_Exit(rc);
+    LokEngine::exitNow(rc);
 }
 #include "engine_smoke.moc"

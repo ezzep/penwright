@@ -15,6 +15,10 @@
 #include <QUrl>
 
 #include <cstdio>
+#include <cstdlib>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 LokEngine &LokEngine::instance()
 {
@@ -176,6 +180,15 @@ QString LokEngine::version() const
     const QJsonObject obj = QJsonDocument::fromJson(QByteArray(info)).object();
     free(info);
     return obj.value(QStringLiteral("ProductVersion")).toString() + obj.value(QStringLiteral("ProductExtension")).toString();
+}
+
+void LokEngine::exitNow(int code)
+{
+    std::fflush(nullptr);
+#ifdef Q_OS_WIN
+    TerminateProcess(GetCurrentProcess(), UINT(code));
+#endif
+    std::_Exit(code);
 }
 
 void LokEngine::shutdown()

@@ -356,7 +356,7 @@ int main(int argc, char **argv)
     WritingToolsTest test;
     const int rc = QTest::qExec(&test, argc, argv);
     fflush(nullptr);
-    std::_Exit(rc);
+    LokEngine::exitNow(rc);
 }
 
 #include "writing_tools.moc"

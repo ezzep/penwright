@@ -364,6 +364,6 @@ int main(int argc, char **argv)
     BatchConvertTest test;
     const int rc = QTest::qExec(&test, argc, argv);
     fflush(nullptr);
-    std::_Exit(rc);
+    LokEngine::exitNow(rc);
 }
 #include "batch_convert.moc"
