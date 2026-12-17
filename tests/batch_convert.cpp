@@ -260,7 +260,8 @@ private Q_SLOTS:
         QVERIFY(log.contains(QLatin1String("Done: 3 converted, 0 skipped, 2 failed.")));
         QVERIFY(QFileInfo::exists(out + QStringLiteral("/Sermons/1998/LIST.docx")));
         QVERIFY(QFileInfo::exists(out + QStringLiteral("/Letter to Mom.docx")));
-        const QString csv = readAll(report);
+        // The report uses the platform's line endings (CRLF on Windows).
+        const QString csv = readAll(report).replace(QLatin1String("\r\n"), QLatin1String("\n"));
         QVERIFY2(csv.startsWith(QLatin1String("result,original,converted,note\n")), qPrintable(csv));
         QCOMPARE(csv.count(QLatin1String("\nconverted,")), 3);
         QCOMPARE(csv.count(QLatin1String("\nfailed,")), 2);

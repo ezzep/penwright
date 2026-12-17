@@ -167,6 +167,22 @@ private Q_SLOTS:
 
     void findsLogosProgram()
     {
+#ifdef Q_OS_WIN
+        // Native Logos: Logos.exe sits in the folder above Data, and runs without Wine.
+        QTemporaryDir local;
+        const QString logosDir = local.filePath(QStringLiteral("Logos"));
+        const QString winCatalog = logosDir + QStringLiteral("/Data/x1y2z3/LibraryCatalog/catalog.db");
+        makeCatalog(winCatalog, false);
+        QFile exe(logosDir + QStringLiteral("/Logos.exe"));
+        QVERIFY(exe.open(QIODevice::WriteOnly));
+        exe.close();
+        const auto winApp = Logos::findApp(winCatalog, QString());
+        QVERIFY(winApp);
+        QVERIFY(winApp->wine.isEmpty());
+        QCOMPARE(QDir::fromNativeSeparators(winApp->exe), exe.fileName());
+        QCOMPARE(winApp->command(QStringLiteral("logosres:esv")), (QStringList{winApp->exe, QStringLiteral("logosres:esv")}));
+        QSKIP("The rest is about Logos under Wine on Linux");
+#endif
         QTemporaryDir home;
         // The FaithLife Community installer: its own Wine beside the prefix.
         const QString data = home.filePath(QStringLiteral(".local/share/FaithLife-Community/oudedetai/data"));
@@ -278,6 +294,9 @@ private Q_SLOTS:
 
     void panelOpensBooksInTheLogosProgram()
     {
+#ifdef Q_OS_WIN
+        QSKIP("Uses a pretend Wine; on Windows Logos.exe runs directly (see findsLogosProgram)");
+#endif
         // A pretend installer layout whose "wine" writes down how it was run.
         QTemporaryDir home;
         const QString data = home.filePath(QStringLiteral("oudedetai/data"));

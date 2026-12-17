@@ -20,6 +20,17 @@
 #include <windows.h>
 #endif
 
+#ifdef Q_OS_WIN
+// Windows keeps settings in the registry under the organization's name, and QSettings
+// can't save anything without one. (Linux keeps its existing settings file name.)
+static void setWindowsSettingsName()
+{
+    if (QCoreApplication::organizationName().isEmpty())
+        QCoreApplication::setOrganizationName(QStringLiteral("Penwright"));
+}
+Q_COREAPP_STARTUP_FUNCTION(setWindowsSettingsName)
+#endif
+
 LokEngine &LokEngine::instance()
 {
     static LokEngine engine;
