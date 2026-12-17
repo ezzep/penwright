@@ -89,17 +89,18 @@ jobs:
         run: |
           pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-gdb >/dev/null
           cd build-windows
-          ./engine_smoke.exe -v1 > probe.out 2> probe.err &
+          ./engine_smoke.exe -o probe.out,txt -v1 >/dev/null 2> probe.err &
           pid=$!
-          for i in $(seq 1 90); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+          for i in $(seq 1 240); do kill -0 $pid 2>/dev/null || break; sleep 1; done
           if kill -0 $pid 2>/dev/null; then
-            echo "Still running after 90 s; stacks:"
+            echo "Still running after 240 s; stacks:"
             winpid=$(cat /proc/$pid/winpid)
             gdb -p "$winpid" -batch -ex "info threads" -ex "thread apply all bt 30" 2>&1 | tail -n 400
             kill $pid
           fi
-          wait $pid; echo "exit code $?"
-          echo "--- stdout"; cat probe.out; echo "--- stderr"; cat probe.err
+          rc=0; wait $pid || rc=$?; echo "exit code $rc"
+          echo "--- stdout"; cat probe.out || true; echo "--- stderr"; cat probe.err
+          exit 0  # a diagnosis only; the test step below decides
 
       - name: Run the tests against the bundled LibreOffice
         timeout-minutes: 30

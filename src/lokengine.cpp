@@ -130,6 +130,10 @@ bool LokEngine::start(QString *error)
                                               QStringLiteral("Color"), QString::number(color));
     appearance << ProfileConfig::propItem(QStringLiteral("/org.openoffice.Office.UI/ColorScheme"), QStringLiteral("CurrentColorScheme"),
                                           colorSchemeName(m_darkPages));
+    // Penwright is updated as a whole; LibreOffice's own update check mustn't run inside it.
+    appearance << ProfileConfig::propItem(
+        QStringLiteral("/org.openoffice.Office.Jobs/Jobs/org.openoffice.Office.Jobs:Job['UpdateCheck']/Arguments"),
+        QStringLiteral("AutoCheckEnabled"), QStringLiteral("false"));
     if (!ProfileConfig::merge(profile, appearance, &prepError))
         qWarning("%s", qPrintable(prepError));
 
