@@ -3,6 +3,7 @@ name: release
 # Builds the Arch Linux package and publishes it as a GitHub release, either by
 # pressing "Run workflow" on the Actions page (uses the version in the PKGBUILD) or by
 # pushing a tag like v0.4.0. A release made by hand on GitHub gets the package added.
+# The Mac .dmg (macos.yml) is built alongside and attached too.
 on:
   workflow_dispatch:
   push:
@@ -36,9 +37,13 @@ jobs:
           name: package
           path: packaging/arch/*.pkg.tar.*
 
+  mac:
+    name: Build the Mac app
+    uses: ./.github/workflows/macos.yml
+
   publish:
     name: Publish the release
-    needs: package
+    needs: [package, mac]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -49,6 +54,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: package
+      - uses: actions/download-artifact@v4
+        with:
+          name: penwright-mac-dmg
       - name: Create the release, or add the package to an existing one
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,9 +66,11 @@ jobs:
           tag="v$pkgver"
           if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber ./*.pkg.tar.*
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber ./*.pkg.tar.* ./*.dmg
           else
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Penwright ${tag#v}" \
-              --notes "Install on Arch or CachyOS: download the .pkg.tar.zst file below, then run \`sudo pacman -U penwright-*.pkg.tar.zst\`." \
-              ./*.pkg.tar.*
+              --notes "Install on Arch or CachyOS: download the .pkg.tar.zst file below, then run \`sudo pacman -U penwright-*.pkg.tar.zst\`.
+
+          Mac (Apple silicon, macOS 15 or newer): download the .dmg, drag Penwright to Applications, and follow \"How to open Penwright.txt\" in the disk image the first time you open it." \
+              ./*.pkg.tar.* ./*.dmg
           fi

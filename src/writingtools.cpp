@@ -75,7 +75,8 @@ QString dataDir()
         candidates << env;
     const QString appDir = QCoreApplication::applicationDirPath();
     if (!appDir.isEmpty())
-        candidates << appDir + QStringLiteral("/../share/penwright");
+        candidates << appDir + QStringLiteral("/../share/penwright")
+                   << appDir + QStringLiteral("/../Resources/penwright"); // the Mac app bundle
     candidates << QStringLiteral(PENWRIGHT_INSTALL_DATA_DIR) << QStringLiteral("/usr/share/penwright")
                << QStringLiteral(PENWRIGHT_SOURCE_DATA_DIR); // running from the build tree
     for (const QString &dir : candidates) {

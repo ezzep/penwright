@@ -1,0 +1,133 @@
+name: macos
+
+# Builds the Mac installer (Penwright.dmg, for Apple silicon Macs on macOS 15 or newer) with
+# LibreOffice bundled inside the app. Press "Run workflow" on the Actions page to get one as a
+# download; the release workflow runs this too and attaches the .dmg to the release.
+# Mac machines cost GitHub ten times the minutes of Linux ones, so pull requests only build
+# it when the Mac packaging itself changes.
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+      - 'packaging/macos/**'
+      - '.github/workflows/macos.yml'
+
+jobs:
+  dmg:
+    name: Mac app (Apple silicon)
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      POPPLER_VERSION: '26.12.0'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt, build tools and LibreOffice
+        run: |
+          brew install qtbase qtsvg qttools cmake pkgconf librsvg extra-cmake-modules \
+            freetype fontconfig jpeg-turbo libpng libtiff little-cms2 openjpeg
+          brew install --cask libreoffice
+          echo "QT_PREFIX=$(brew --prefix qtbase)" >> "$GITHUB_ENV"
+          deployqt=$(command -v macdeployqt || find "$(brew --prefix)/opt/qttools" "$(brew --prefix)/opt/qtbase" -name macdeployqt -type f -perm +111 | head -1)
+          test -n "$deployqt"
+          echo "$(dirname "$deployqt")" >> "$GITHUB_PATH"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/LibreOffice.app/Contents/Info.plist
+
+      - name: LibreOfficeKit headers for this LibreOffice
+        run: |
+          ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/LibreOffice.app/Contents/Info.plist)
+          major_minor=$(echo "$ver" | cut -d. -f1-2 | tr . -)
+          dir="$RUNNER_TEMP/lok/include/LibreOfficeKit"
+          mkdir -p "$dir"
+          for ref in "libreoffice-$ver" "libreoffice-$major_minor"; do
+            ok=1
+            for h in LibreOfficeKit.h LibreOfficeKit.hxx LibreOfficeKitEnums.h LibreOfficeKitInit.h LibreOfficeKitTypes.h; do
+              curl -fsSL "https://raw.githubusercontent.com/LibreOffice/core/$ref/include/LibreOfficeKit/$h" -o "$dir/$h" || { ok=0; break; }
+            done
+            if [ $ok = 1 ]; then echo "Headers from $ref"; break; fi
+          done
+          test $ok = 1
+          echo "LOK_INCLUDE=$RUNNER_TEMP/lok/include" >> "$GITHUB_ENV"
+
+      - name: Cache Poppler (Qt 6)
+        id: poppler-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/poppler
+          key: poppler-qt6-${{ env.POPPLER_VERSION }}-macos-15-arm64-v1
+
+      - name: Build Poppler for Qt 6 (Homebrew's has no Qt part)
+        if: steps.poppler-cache.outputs.cache-hit != 'true'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL "https://poppler.freedesktop.org/poppler-$POPPLER_VERSION.tar.xz" -o poppler.tar.xz
+          tar xf poppler.tar.xz
+          cmake -S "poppler-$POPPLER_VERSION" -B poppler-build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/poppler" -DCMAKE_INSTALL_NAME_DIR="$RUNNER_TEMP/poppler/lib" \
+            -DCMAKE_PREFIX_PATH="$QT_PREFIX;$(brew --prefix)" \
+            -DENABLE_QT6=ON -DENABLE_QT5=OFF -DENABLE_GLIB=OFF -DENABLE_CPP=OFF -DENABLE_UTILS=OFF \
+            -DENABLE_NSS3=OFF -DENABLE_GPGME=OFF -DENABLE_LIBCURL=OFF -DENABLE_BOOST=OFF \
+            -DENABLE_GOBJECT_INTROSPECTION=OFF -DBUILD_GTK_TESTS=OFF -DBUILD_QT5_TESTS=OFF \
+            -DBUILD_QT6_TESTS=OFF -DBUILD_CPP_TESTS=OFF -DBUILD_MANUAL_TESTS=OFF
+          cmake --build poppler-build -j"$(sysctl -n hw.ncpu)"
+          cmake --install poppler-build
+
+      - name: Build Penwright
+        run: |
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/poppler/lib/pkgconfig"
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DWITH_KF6=OFF \
+            -DCMAKE_PREFIX_PATH="$QT_PREFIX;$(brew --prefix)" \
+            -DLOK_INCLUDE_DIR="$LOK_INCLUDE" \
+            -DLIBREOFFICE_PROGRAM_DIR=/Applications/LibreOffice.app/Contents/Frameworks
+          cmake --build build -j"$(sysctl -n hw.ncpu)"
+
+      - name: Run the tests
+        run: |
+          # languagetool_launch needs LanguageTool installed, which the Mac app doesn't bundle.
+          QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -E languagetool_launch
+
+      - name: Make Penwright.dmg
+        if: success() || failure()
+        run: |
+          # Breeze icons, installed the way KDE does it (makes index.theme and the dark set).
+          git clone --depth 1 https://github.com/KDE/breeze-icons.git "$RUNNER_TEMP/breeze-icons"
+          cmake -S "$RUNNER_TEMP/breeze-icons" -B "$RUNNER_TEMP/breeze-build" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$QT_PREFIX;$(brew --prefix)" -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/breeze" \
+            -DWITH_ICON_GENERATION=OFF -DWITH_ICONS_LIBRARY=OFF -DBINARY_ICONS_RESOURCE=OFF -DBUILD_TESTING=OFF
+          cmake --build "$RUNNER_TEMP/breeze-build" -j"$(sysctl -n hw.ncpu)"
+          cmake --install "$RUNNER_TEMP/breeze-build"
+          version=$(sed -n 's/^project(penwright VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          mkdir -p dist
+          packaging/macos/make-app.sh build /Applications/LibreOffice.app "$RUNNER_TEMP/breeze/share/icons" \
+            "dist/Penwright-$version-mac-apple-silicon.dmg" "$RUNNER_TEMP/poppler/lib"
+
+      - name: Check the packaged app on its own
+        if: success() || failure()
+        run: |
+          dmg=$(ls dist/*.dmg)
+          hdiutil attach "$dmg" -mountpoint /Volumes/Penwright -nobrowse
+          app=/Volumes/Penwright/Penwright.app
+          # No libraries may come from Homebrew or the build machine.
+          if find "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/PlugIns" -type f -perm +111 -print0 \
+               | xargs -0 otool -L 2>/dev/null | grep -E '/opt/homebrew|/usr/local|'"$RUNNER_TEMP"; then
+            echo "The app still points at libraries outside itself"; exit 1
+          fi
+          # Hide the LibreOffice we built against, so the app must use its own copy.
+          sudo mv /Applications/LibreOffice.app /Applications/LibreOffice-hidden.app
+          mkdir -p "$RUNNER_TEMP/converted"
+          "$app/Contents/MacOS/Penwright" --convert --to odt -o "$RUNNER_TEMP/converted" tests/data/lwp
+          ls -l "$RUNNER_TEMP/converted"
+          test -n "$(find "$RUNNER_TEMP/converted" -name '*.odt' -size +1k)"
+          sudo mv /Applications/LibreOffice-hidden.app /Applications/LibreOffice.app
+          hdiutil detach /Volumes/Penwright
+
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: penwright-mac-dmg
+          path: dist/*.dmg
+          if-no-files-found: warn
+          compression-level: 0

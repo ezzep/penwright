@@ -100,6 +100,20 @@ if(HAVE_KF6)
     target_link_libraries(penwright PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
 endif()
 
+if(APPLE)
+    # A Mac app (Penwright.app). packaging/macos/make-app.sh fills it with the word lists,
+    # icons, Qt and LibreOffice, and makes the .dmg.
+    set_target_properties(penwright PROPERTIES
+        MACOSX_BUNDLE TRUE
+        OUTPUT_NAME Penwright
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist.in
+        MACOSX_BUNDLE_BUNDLE_NAME Penwright
+        MACOSX_BUNDLE_GUI_IDENTIFIER io.github.ezzep.penwright
+        MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+        MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+        MACOSX_BUNDLE_ICON_FILE penwright.icns)
+    install(TARGETS penwright BUNDLE DESTINATION .)
+else()
 install(TARGETS penwright DESTINATION ${KDE_INSTALL_BINDIR})
 install(FILES data/penwright.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 # Dolphin's right-click menu (KF6 reads service menus from share/kio/servicemenus).
@@ -109,6 +123,7 @@ install(FILES data/icons/penwright.svg DESTINATION ${CMAKE_INSTALL_PREFIX}/share
 install(FILES data/hunspell/en_US-large.aff data/hunspell/en_US-large.dic data/hunspell/README_en_US-large.txt
         DESTINATION ${PENWRIGHT_DATA_INSTALL_DIR}/hunspell)
 install(FILES data/wordlists/biblical-en.txt DESTINATION ${PENWRIGHT_DATA_INSTALL_DIR}/wordlists)
+endif()
 
 if(BUILD_TESTING)
     enable_testing()

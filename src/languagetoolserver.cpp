@@ -10,7 +10,9 @@
 #include <QTimer>
 
 #include <csignal>
+#ifdef Q_OS_LINUX
 #include <sys/prctl.h>
+#endif
 
 LanguageToolServer &LanguageToolServer::instance()
 {
@@ -44,11 +46,24 @@ QStringList LanguageToolServer::launchCommand(int port)
 {
     const QString portArg = QString::number(port);
     // A server jar, run with Java directly: the most reliable way across packagings.
-    const QString java = QStandardPaths::findExecutable(QStringLiteral("java"));
+    QString java = QStandardPaths::findExecutable(QStringLiteral("java"));
+#ifdef Q_OS_MACOS
+    // Apps started from the Dock don't see Homebrew's PATH, and /usr/bin/java is only a stub
+    // that asks to install Java. Homebrew's LanguageTool brings its own Java (openjdk).
+    for (const char *jdk : {"/opt/homebrew/opt/openjdk/bin/java", "/usr/local/opt/openjdk/bin/java"}) {
+        if (QFileInfo::exists(QLatin1String(jdk))) {
+            java = QLatin1String(jdk);
+            break;
+        }
+    }
+#endif
     QStringList jars = {
         QStringLiteral("/usr/share/java/languagetool/languagetool-server.jar"), // Arch
         QStringLiteral("/usr/share/languagetool/languagetool-server.jar"),
         QStringLiteral("/opt/languagetool/languagetool-server.jar"),
+        // Homebrew on a Mac (Apple silicon, then Intel)
+        QStringLiteral("/opt/homebrew/opt/languagetool/libexec/languagetool-server.jar"),
+        QStringLiteral("/usr/local/opt/languagetool/libexec/languagetool-server.jar"),
     };
     // A downloaded copy unpacked into Penwright's data folder also works.
     const QDir local(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
@@ -118,7 +133,9 @@ void LanguageToolServer::ensureRunning(bool enabled, const QUrl &url)
     m_process->setProcessChannelMode(QProcess::MergedChannels);
     m_process->setStandardOutputFile(QProcess::nullDevice());
     // If Penwright dies, take the server with it.
+#ifdef Q_OS_LINUX
     m_process->setChildProcessModifier([] { ::prctl(PR_SET_PDEATHSIG, SIGTERM); });
+#endif
     connect(m_process, &QProcess::finished, this, [this] {
         if (m_status == Status::Starting || m_status == Status::Running)
             setStatus(Status::Failed);

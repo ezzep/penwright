@@ -5,6 +5,7 @@
 #include <LibreOfficeKit/LibreOfficeKitEnums.h>
 #include <LibreOfficeKit/LibreOfficeKitInit.h>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -24,18 +25,27 @@ QString LokEngine::programDir()
     if (!env.isEmpty())
         return env;
 
-    const QStringList candidates = {
-        QStringLiteral(PENWRIGHT_LO_PROGRAM_DIR),
-        QStringLiteral("/usr/lib/libreoffice/program"),
-        QStringLiteral("/usr/lib64/libreoffice/program"),
-        QStringLiteral("/opt/libreoffice/program"),
-    };
-    for (const QString &dir : candidates) {
-        if (QFileInfo::exists(dir + QStringLiteral("/libmergedlo.so"))
-            || QFileInfo::exists(dir + QStringLiteral("/libsofficeapp.so")))
-            return dir;
+    QStringList candidates;
+#ifdef Q_OS_MACOS
+    // The Mac app carries its own LibreOffice inside Penwright.app/Contents/Resources;
+    // its libraries live in LibreOffice.app/Contents/Frameworks.
+    const QString appDir = QCoreApplication::applicationDirPath(); // Penwright.app/Contents/MacOS
+    if (!appDir.isEmpty())
+        candidates << appDir + QStringLiteral("/../Resources/LibreOffice.app/Contents/Frameworks");
+    candidates << QStringLiteral(PENWRIGHT_LO_PROGRAM_DIR)
+               << QStringLiteral("/Applications/LibreOffice.app/Contents/Frameworks");
+    const QString suffix = QStringLiteral(".dylib");
+#else
+    candidates << QStringLiteral(PENWRIGHT_LO_PROGRAM_DIR) << QStringLiteral("/usr/lib/libreoffice/program")
+               << QStringLiteral("/usr/lib64/libreoffice/program") << QStringLiteral("/opt/libreoffice/program");
+    const QString suffix = QStringLiteral(".so");
+#endif
+    for (const QString &dir : std::as_const(candidates)) {
+        if (QFileInfo::exists(dir + QStringLiteral("/libmergedlo") + suffix)
+            || QFileInfo::exists(dir + QStringLiteral("/libsofficeapp") + suffix))
+            return QDir::cleanPath(dir);
     }
-    return candidates.first();
+    return QStringLiteral(PENWRIGHT_LO_PROGRAM_DIR);
 }
 
 namespace
