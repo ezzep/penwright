@@ -18,6 +18,8 @@ class DocumentOutline;
 class DocumentPrinter;
 class DocumentView;
 class FindReplaceBar;
+#include "headerfooter.h"
+#include <QElapsedTimer>
 class InfoBox;
 class LogosPanel;
 class LokDocument;
@@ -81,6 +83,11 @@ private:
     void paste();
     void insertImage();
     void insertTable();
+    /// Page > Header / Footer: turns it on (cursor goes into it) or off (after asking).
+    void setHeaderFooter(HeaderFooter::Area area, bool on);
+    void setDifferentFirstPage(bool on);
+    void showPageNumbers();
+    void updateHeaderFooterActions();
     void setTableContext(bool inTable);
     void setFocusMode(bool on);
     void goToPage(int page);
@@ -118,6 +125,10 @@ private:
     QLabel *m_zoomLabel = nullptr;
     QSlider *m_zoomSlider = nullptr;
     bool m_inTable = false;
+    /// Page 1 is a title page (its own page style, no header or footer). Learned whenever
+    /// the cursor is on page 1, since LibreOffice only reports the style at the cursor.
+    bool m_firstPageDifferent = false;
+    QElapsedTimer m_firstPageChanged;
     struct FocusRestore {
         bool active = false;
         bool menuBar = true, statusBar = true, tabs = true, maximized = false;

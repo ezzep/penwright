@@ -2,7 +2,7 @@
 <!DOCTYPE gui SYSTEM "kpartgui.dtd">
 <!-- Menus and toolbars. KDE builds read this through KXmlGui (so toolbars and
      shortcuts can be changed in Settings); the plain Qt build reads it too. -->
-<gui name="penwright" version="9">
+<gui name="penwright" version="10">
   <MenuBar>
     <Menu name="file"><text>&amp;File</text>
       <Action name="file_new"/>
@@ -58,6 +58,9 @@
       <Action name="insert_table"/>
       <Action name="insert_image"/>
       <Action name="insert_page_break"/>
+      <Separator/>
+      <Action name="insert_page_number"/>
+      <Action name="insert_page_count"/>
     </Menu>
     <Menu name="text"><text>&amp;Text</text>
       <Action name="format_bold"/>
@@ -78,6 +81,19 @@
       <Action name="format_indent_less"/>
       <Separator/>
       <Action name="format_clear"/>
+    </Menu>
+    <Menu name="page"><text>&amp;Page</text>
+      <Action name="page_header"/>
+      <Action name="page_footer"/>
+      <Action name="page_first_different"/>
+      <Separator/>
+      <Action name="page_numbers"/>
+      <Separator/>
+      <Action name="page_edit_header"/>
+      <Action name="page_edit_footer"/>
+      <Action name="page_back_to_text"/>
+      <Separator/>
+      <Action name="insert_page_break"/>
     </Menu>
     <Menu name="tools"><text>T&amp;ools</text>
       <Action name="tools_spell_auto"/>

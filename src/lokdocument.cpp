@@ -223,7 +223,7 @@ void LokDocument::markReady()
         uno(command, args);
 }
 
-void LokDocument::uno(const QByteArray &command, const QByteArray &jsonArgs)
+void LokDocument::uno(const QByteArray &command, const QByteArray &jsonArgs, bool wait)
 {
     if (!m_ready) {
         m_pendingUno.append({command, jsonArgs});
@@ -237,7 +237,8 @@ void LokDocument::uno(const QByteArray &command, const QByteArray &jsonArgs)
     // either fail or land in another open document. Point it at this one every time.
     reactivateFrame();
 #endif
-    m_doc->postUnoCommand(command.constData(), args, debug);
+    // Asking to be told when it's done makes LibreOffice run the command synchronously.
+    m_doc->postUnoCommand(command.constData(), args, debug || wait);
 }
 
 bool LokDocument::saveAs(const QString &path, const QString &format, bool takeOwnership, QString *error)
@@ -294,6 +295,31 @@ bool LokDocument::paste(const QByteArray &mimeType, const QByteArray &data)
     return m_doc->paste(mimeType.constData(), data.constData(), size_t(data.size()));
 }
 
+void LokDocument::answerDialog(const QByteArray &payload)
+{
+    // Penwright never shows LibreOffice's own dialogs, but a few commands open one anyway and
+    // wait for it in a nested loop, which would freeze the window. This runs inside the
+    // callback, while LibreOffice waits, so the answer reaches the dialog's loop.
+    const QJsonObject window = QJsonDocument::fromJson(payload).object();
+    if (window.value(QStringLiteral("action")).toString() != QLatin1String("created")
+        || window.value(QStringLiteral("type")).toString() != QLatin1String("dialog"))
+        return;
+    const unsigned id = window.value(QStringLiteral("id")).toString().toUInt();
+    const QString name = window.value(QStringLiteral("unique_id")).toString();
+    qDebug("LibreOffice dialog %s (%u)", qPrintable(name), id);
+    if (name == QLatin1String("DeleteHeaderDialog") || name == QLatin1String("DeleteFooterDialog")) {
+        // "Delete header/footer and its contents?" The user asked to remove it: answer Yes.
+        // "No" is the default button and "Yes" comes after it: Tab to "Yes", then press it.
+        constexpr int KeyTab = 1282, KeySpace = 1284; // css::awt::Key
+        m_doc->postWindowKeyEvent(id, LOK_KEYEVENT_KEYINPUT, '\t', KeyTab);
+        m_doc->postWindowKeyEvent(id, LOK_KEYEVENT_KEYUP, '\t', KeyTab);
+        m_doc->postWindowKeyEvent(id, LOK_KEYEVENT_KEYINPUT, ' ', KeySpace);
+        m_doc->postWindowKeyEvent(id, LOK_KEYEVENT_KEYUP, ' ', KeySpace);
+    } else {
+        m_doc->postWindow(id, LOK_WINDOW_CLOSE);
+    }
+}
+
 void LokDocument::callback(int type, const char *payload, void *data)
 {
     auto *self = static_cast<LokDocument *>(data);
@@ -302,6 +328,8 @@ void LokDocument::callback(int type, const char *payload, void *data)
     static const bool debugTiles = qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_TILES");
     if ((debug && type != LOK_CALLBACK_INVALIDATE_TILES) || (debugTiles && type == LOK_CALLBACK_INVALIDATE_TILES))
         qDebug("lok callback %d: %s", type, copy.left(type == LOK_CALLBACK_CONTEXT_MENU ? 20000 : 200).constData());
+    if (type == LOK_CALLBACK_WINDOW)
+        self->answerDialog(copy);
     // LibreOffice may call us from its own thread; hop to ours.
     QMetaObject::invokeMethod(self, [self, type, copy] { self->handleCallback(type, copy); }, Qt::QueuedConnection);
 }
@@ -317,8 +345,10 @@ void LokDocument::handleCallback(int type, const QByteArray &payload)
         break;
     case LOK_CALLBACK_INVALIDATE_VISIBLE_CURSOR: {
         const QRect r = parseLokRect(payload);
-        if (!r.isNull())
+        if (!r.isNull()) {
+            m_cursor = r;
             Q_EMIT cursorMoved(r);
+        }
         break;
     }
     case LOK_CALLBACK_CURSOR_VISIBLE:

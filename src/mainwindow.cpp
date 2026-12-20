@@ -12,6 +12,7 @@
 #include "lokengine.h"
 #include "writingtools.h"
 #include "lokcommands.h"
+#include "pagenumberdialog.h"
 #include "pickerbutton.h"
 #include "shortcutsdialog.h"
 #include "theme.h"
@@ -342,6 +343,37 @@ void MainWindow::setupActions()
               QKeySequence(), [this] { insertImage(); });
     command("insert_page_break", i18n("&Page Break"), "insert-page-break", QKeySequence(Qt::CTRL | Qt::Key_Return), ".uno:InsertPagebreak");
 
+    // Page: headers, footers and page numbers.
+    using HeaderFooter::Area;
+    QAction *header = addAction(QStringLiteral("page_header"), i18n("&Header"), QString(), QKeySequence(), [] {});
+    header->setCheckable(true);
+    header->setToolTip(i18n("Text at the top of every page"));
+    connect(header, &QAction::triggered, this, [this](bool on) { setHeaderFooter(Area::Header, on); });
+    QAction *footer = addAction(QStringLiteral("page_footer"), i18n("&Footer"), QString(), QKeySequence(), [] {});
+    footer->setCheckable(true);
+    footer->setToolTip(i18n("Text at the bottom of every page"));
+    connect(footer, &QAction::triggered, this, [this](bool on) { setHeaderFooter(Area::Footer, on); });
+    QAction *first = addAction(QStringLiteral("page_first_different"), i18n("&Title Page (No Header or Footer on Page 1)"),
+                               QString(), QKeySequence(), [] {});
+    first->setCheckable(true);
+    first->setToolTip(i18n("Page 1 gets no header, footer or page number"));
+    connect(first, &QAction::triggered, this, &MainWindow::setDifferentFirstPage);
+    addAction(QStringLiteral("page_numbers"), i18n("Page &Numbers…"), QStringLiteral("format-list-ordered"),
+              QKeySequence(), [this] { showPageNumbers(); });
+    addAction(QStringLiteral("page_edit_header"), i18n("Go to H&eader"), QStringLiteral("go-top"), QKeySequence(),
+              [this] { HeaderFooter::edit(m_doc.get(), Area::Header); m_view->setFocus(); });
+    addAction(QStringLiteral("page_edit_footer"), i18n("Go to F&ooter"), QStringLiteral("go-bottom"), QKeySequence(),
+              [this] { HeaderFooter::edit(m_doc.get(), Area::Footer); m_view->setFocus(); });
+    addAction(QStringLiteral("page_back_to_text"), i18n("&Back to Text"), QStringLiteral("go-jump"), QKeySequence(),
+              [this] { HeaderFooter::backToText(m_doc.get()); m_view->setFocus(); });
+    addAction(QStringLiteral("insert_page_number"), i18n("Page N&umber"), QString(), QKeySequence(), [this] {
+        if (m_doc)
+            HeaderFooter::insertPageNumber(m_doc.get(), HeaderFooter::NumberFormat::Number);
+        m_view->setFocus();
+    })->setToolTip(i18n("The number of the page it's on (use it in a header or footer)"));
+    command("insert_page_count", i18n("Page &Count"), "", QKeySequence(), ".uno:InsertPageCountField")
+        ->setToolTip(i18n("How many pages the document has"));
+
     m_tableActions = {
         command("table_insert_row_above", i18n("Insert Row Above"), "edit-table-insert-row-above", QKeySequence(), ".uno:InsertRowsBefore"),
         command("table_insert_row_below", i18n("Insert Row Below"), "edit-table-insert-row-below", QKeySequence(), ".uno:InsertRowsAfter"),
@@ -652,6 +684,10 @@ void MainWindow::onStateChanged(const QString &command, const QString &value)
                 action->setChecked(value == QLatin1String("true"));
         }
     }
+    if (command == QLatin1String(".uno:InsertPageHeader") || command == QLatin1String(".uno:InsertPageFooter")
+        || command == QLatin1String(".uno:PageStyleName") || command == QLatin1String(".uno:InsertFootnote")
+        || command == QLatin1String(".uno:StatePageNumber"))
+        updateHeaderFooterActions();
     // SmartIcons: the table tools appear while the cursor is in a table.
     if (command == QLatin1String(".uno:InsertRowsAfter"))
         setTableContext(value != QLatin1String("disabled") && !value.isEmpty());
@@ -683,6 +719,76 @@ void MainWindow::insertTable()
     const int rows = m.hasMatch() ? qBound(1, m.captured(2).toInt(), 999) : 3;
     m_doc->uno(".uno:InsertTable", UnoArgs::build({UnoArgs::longValue(QStringLiteral("Columns"), cols),
                                                    UnoArgs::longValue(QStringLiteral("Rows"), rows)}));
+    m_view->setFocus();
+}
+
+void MainWindow::updateHeaderFooterActions()
+{
+    if (!m_doc)
+        return;
+    using HeaderFooter::Area;
+    // Reports from the steps of our own change can arrive late and out of date; skip them.
+    const bool settled = !m_firstPageChanged.isValid() || m_firstPageChanged.hasExpired(1500);
+    if (settled && currentPage() == 1 && !m_doc->state(QStringLiteral(".uno:PageStyleName")).isEmpty())
+        m_firstPageDifferent = HeaderFooter::onFirstPageStyle(m_doc.get());
+    m_actions.value(QStringLiteral("page_header"))->setChecked(HeaderFooter::isOn(m_doc.get(), Area::Header));
+    m_actions.value(QStringLiteral("page_footer"))->setChecked(HeaderFooter::isOn(m_doc.get(), Area::Footer));
+    m_actions.value(QStringLiteral("page_first_different"))->setChecked(m_firstPageDifferent);
+    m_actions.value(QStringLiteral("page_back_to_text"))->setEnabled(HeaderFooter::cursorInHeaderFooter(m_doc.get()));
+}
+
+void MainWindow::setHeaderFooter(HeaderFooter::Area area, bool on)
+{
+    if (!m_doc)
+        return;
+    using HeaderFooter::Area;
+    if (on) {
+        HeaderFooter::edit(m_doc.get(), area); // turns it on and puts the cursor in it
+    } else {
+        const bool header = area == Area::Header;
+        const auto answer = QMessageBox::question(
+            this, header ? i18n("Remove Header") : i18n("Remove Footer"),
+            header ? i18n("Remove the header and everything in it from every page?")
+                   : i18n("Remove the footer and everything in it (page numbers too) from every page?"),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (answer == QMessageBox::Yes) {
+            HeaderFooter::backToText(m_doc.get());
+            HeaderFooter::setOn(m_doc.get(), area, false);
+        }
+    }
+    updateHeaderFooterActions();
+    m_view->setFocus();
+}
+
+void MainWindow::setDifferentFirstPage(bool on)
+{
+    if (!m_doc)
+        return;
+    HeaderFooter::setDifferentFirstPage(m_doc.get(), on);
+    m_firstPageDifferent = on;
+    m_firstPageChanged.start();
+    updateHeaderFooterActions();
+    m_view->setFocus();
+}
+
+void MainWindow::showPageNumbers()
+{
+    if (!m_doc)
+        return;
+    PageNumberDialog dialog(this);
+    dialog.setSkipFirstPage(m_firstPageDifferent);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    // Work with a normal page 1: in a one-page document the title page has no header or
+    // footer to put the number in. (Each step puts the cursor back where it was.)
+    if (m_firstPageDifferent)
+        HeaderFooter::setDifferentFirstPage(m_doc.get(), false);
+    HeaderFooter::addPageNumbers(m_doc.get(), dialog.area(), dialog.alignment(), dialog.format());
+    if (dialog.skipFirstPage())
+        HeaderFooter::setDifferentFirstPage(m_doc.get(), true);
+    m_firstPageDifferent = dialog.skipFirstPage();
+    m_firstPageChanged.start();
+    updateHeaderFooterActions();
     m_view->setFocus();
 }
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(penwright VERSION 0.7.1 LANGUAGES CXX)
+project(penwright VERSION 0.8.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -73,6 +73,7 @@ add_library(penwright_engine STATIC
     src/convertcli.cpp
     src/convertrunner.cpp
     src/logoscatalog.cpp
+    src/headerfooter.cpp
 )
 target_include_directories(penwright_engine PUBLIC ${LOK_INCLUDE_DIR} src)
 target_compile_definitions(penwright_engine PUBLIC
@@ -100,6 +101,7 @@ add_executable(penwright
     src/logospanel.cpp
     src/findreplacebar.cpp
     src/documentprinter.cpp
+    src/pagenumberdialog.cpp
     src/penwright.qrc
 )
 if(WIN32)
@@ -177,7 +179,7 @@ if(BUILD_TESTING)
     add_executable(typing tests/typing.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
-        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp
         src/penwright.qrc)
     target_link_libraries(typing PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
@@ -189,7 +191,7 @@ if(BUILD_TESTING)
     add_executable(find_print tests/find_print.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
-        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp
         src/penwright.qrc)
     target_link_libraries(find_print PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
@@ -198,6 +200,18 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME find_print COMMAND find_print)
     set_tests_properties(find_print PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
+    add_executable(header_footer tests/header_footer.cpp
+        src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
+        src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp
+        src/penwright.qrc)
+    target_link_libraries(header_footer PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
+    if(HAVE_KF6)
+        target_compile_definitions(header_footer PRIVATE HAVE_KF6=1)
+        target_link_libraries(header_footer PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
+    endif()
+    add_test(NAME header_footer COMMAND header_footer)
+    set_tests_properties(header_footer PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
     add_executable(logos_catalog tests/logos_catalog.cpp src/logospanel.cpp)
     target_link_libraries(logos_catalog PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
     if(HAVE_KF6)
