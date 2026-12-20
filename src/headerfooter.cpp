@@ -107,8 +107,21 @@ void setOn(LokDocument *doc, Area area, bool on)
 {
     if (!doc)
         return;
-    doc->uno(areaCommand(area), UnoArgs::build({UnoArgs::string(QStringLiteral("PageStyle"), targetPageStyle(doc)),
-                                                UnoArgs::boolean(QStringLiteral("On"), on)}), true);
+    if (on) {
+        doc->uno(areaCommand(area), UnoArgs::build({UnoArgs::string(QStringLiteral("PageStyle"), targetPageStyle(doc)),
+                                                    UnoArgs::boolean(QStringLiteral("On"), true)}),
+                 true);
+        return;
+    }
+    // Insert Header/Footer with On=false first asks "delete it and its text?" in a dialog
+    // that blocks the engine. The sidebar's switch (the page style at the cursor) doesn't ask.
+    markCursor(doc);
+    backToText(doc);
+    if (onFirstPageStyle(doc) && doc->pageCount() > 1)
+        doc->uno(".uno:GoToEndOfDoc", {}, true); // the title page's style has none
+    const QString item = area == Area::Header ? QStringLiteral("SwPageHeaderItem") : QStringLiteral("SwPageFooterItem");
+    doc->uno(".uno:" + item.toLatin1(), UnoArgs::build({UnoArgs::boolean(item, false)}), true);
+    returnToMark(doc);
 }
 
 bool cursorInHeaderFooter(LokDocument *doc, Area *area)
