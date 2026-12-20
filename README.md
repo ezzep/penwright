@@ -145,6 +145,22 @@ This pulls in Qt 6, the KDE Frameworks it needs, `libreoffice-fresh`, the `mythe
 thesaurus and `languagetool`, builds
 Penwright, runs its tests, and installs it. Start it from the app menu or with `penwright`.
 
+## Install on Windows
+
+Download `Penwright-<version>-Setup.exe` from the release (or from the
+`penwright-windows-installer` artifact of the **windows** workflow) and run it. LibreOffice
+comes inside the installer, so nothing else is needed; it doesn't touch a LibreOffice you
+may already have. Setup offers to open Lotus Word Pro (.lwp) files with Penwright.
+
+On Windows the Logos panel finds a native Logos install by itself
+(`%LOCALAPPDATA%\Logos\Data\<id>\LibraryCatalog\catalog.db`) and opens books in Logos.exe
+directly. Grammar checking needs LanguageTool, which the installer doesn't carry: put a
+LanguageTool folder named `languagetool` and a Java runtime named `jre` inside the `bin`
+folder to turn it on. Printing goes through Windows' own print dialog.
+
+The Windows build uses MSYS2 (UCRT64) and the plain Qt 6 interface; see
+`packaging/windows/build.sh` and `.github/workflows/windows.yml`.
+
 ## Build for development
 
 ```sh

@@ -1,6 +1,6 @@
 name: release
 
-# Builds the Arch Linux package and publishes it as a GitHub release, either by
+# Builds the Arch Linux package and the Windows installer and publishes them as a GitHub release, either by
 # pressing "Run workflow" on the Actions page (uses the version in the PKGBUILD) or by
 # pushing a tag like v0.4.0. A release made by hand on GitHub gets the package added.
 on:
@@ -36,9 +36,13 @@ jobs:
           name: package
           path: packaging/arch/*.pkg.tar.*
 
+  windows:
+    name: Build the Windows installer
+    uses: ./.github/workflows/windows.yml
+
   publish:
     name: Publish the release
-    needs: package
+    needs: [package, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -49,6 +53,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: package
+      - uses: actions/download-artifact@v4
+        with:
+          name: penwright-windows-installer
       - name: Create the release, or add the package to an existing one
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,9 +65,11 @@ jobs:
           tag="v$pkgver"
           if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber ./*.pkg.tar.*
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber ./*.pkg.tar.* ./*-Setup.exe
           else
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Penwright ${tag#v}" \
-              --notes "Install on Arch or CachyOS: download the .pkg.tar.zst file below, then run \`sudo pacman -U penwright-*.pkg.tar.zst\`." \
-              ./*.pkg.tar.*
+              --notes "Install on Arch or CachyOS: download the .pkg.tar.zst file below, then run \`sudo pacman -U penwright-*.pkg.tar.zst\`.
+
+          Install on Windows 10 or 11: download Penwright-*-Setup.exe below and run it. LibreOffice comes inside, so nothing else is needed." \
+              ./*.pkg.tar.* ./*-Setup.exe
           fi

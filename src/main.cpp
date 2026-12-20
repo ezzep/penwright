@@ -11,6 +11,7 @@
 #include <QCommandLineParser>
 #include <QFileInfo>
 #include <QIcon>
+#include <QResource>
 #include <QMessageBox>
 #include <cstdio>
 #include <cstdlib>
@@ -19,19 +20,51 @@
 #include <KAboutData>
 #endif
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <QDir>
+
+// penwright.exe is a window program, so typed in a Command Prompt its output would vanish.
+// For --convert, write to the console it was started from (when output isn't redirected).
+static void attachParentConsole()
+{
+    if (GetStdHandle(STD_OUTPUT_HANDLE) || !AttachConsole(ATTACH_PARENT_PROCESS))
+        return;
+    std::freopen("CONOUT$", "w", stdout);
+    std::freopen("CONOUT$", "w", stderr);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     // "penwright --convert ...": convert files without a window (works without a display too).
     if (ConvertCli::wanted(argc, argv)) {
+#ifdef Q_OS_WIN
+        attachParentConsole();
+#endif
         QCoreApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("penwright"));
         app.setApplicationVersion(QStringLiteral(PENWRIGHT_VERSION));
         const int rc = ConvertCli::run(app.arguments());
         fflush(nullptr);
-        std::_Exit(rc);
+        LokEngine::exitNow(rc);
     }
 
     QApplication app(argc, argv);
+#ifdef Q_OS_WIN
+    // Windows has no icon themes of its own: the installer brings Breeze in share\icons,
+    // as folders or as compiled resources (mounted where Qt looks, under :/icons).
+    {
+        const QString icons = QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../share/icons"));
+        for (const QString &theme : {QStringLiteral("breeze"), QStringLiteral("breeze-dark")}) {
+            const QString rcc = icons + (theme == QLatin1String("breeze") ? QStringLiteral("/breeze-icons.rcc")
+                                                                           : QStringLiteral("/breeze-icons-dark.rcc"));
+            if (QFileInfo::exists(rcc))
+                QResource::registerResource(rcc, QStringLiteral("/icons/") + theme);
+        }
+        QIcon::setThemeSearchPaths(QIcon::themeSearchPaths() << QStringLiteral(":/icons") << icons);
+    }
+#endif
     // Outside Plasma there may be no icon theme set; prefer Breeze when it's installed.
     bool haveBreeze = false;
     for (const QString &dir : QIcon::themeSearchPaths())
@@ -126,5 +159,5 @@ int main(int argc, char **argv)
     LokEngine::instance().shutdown();
     LanguageToolServer::instance().stop();
     fflush(nullptr);
-    std::_Exit(rc);
+    LokEngine::exitNow(rc);
 }

@@ -125,6 +125,6 @@ int main(int argc, char **argv)
     const int rc = QTest::qExec(&test, argc, argv);
     LokEngine::instance().shutdown();
     fflush(nullptr);
-    std::_Exit(rc);
+    LokEngine::exitNow(rc);
 }
 #include "typing.moc"

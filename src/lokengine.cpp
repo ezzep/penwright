@@ -5,12 +5,31 @@
 #include <LibreOfficeKit/LibreOfficeKitEnums.h>
 #include <LibreOfficeKit/LibreOfficeKitInit.h>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
+
+#include <cstdio>
+#include <cstdlib>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
+#ifdef Q_OS_WIN
+// Windows keeps settings in the registry under the organization's name, and QSettings
+// can't save anything without one. (Linux keeps its existing settings file name.)
+static void setWindowsSettingsName()
+{
+    if (QCoreApplication::organizationName().isEmpty())
+        QCoreApplication::setOrganizationName(QStringLiteral("Penwright"));
+}
+Q_COREAPP_STARTUP_FUNCTION(setWindowsSettingsName)
+#endif
 
 LokEngine &LokEngine::instance()
 {
@@ -24,6 +43,29 @@ QString LokEngine::programDir()
     if (!env.isEmpty())
         return env;
 
+#ifdef Q_OS_WIN
+    // The Windows installer puts LibreOffice next to Penwright (<app>/libreoffice/program);
+    // otherwise use an installed LibreOffice.
+    const QString appDir = QCoreApplication::applicationDirPath();
+    QStringList candidates = {
+        appDir + QStringLiteral("/libreoffice/program"),
+        appDir + QStringLiteral("/../libreoffice/program"),
+    };
+    for (const char *key : {"HKEY_LOCAL_MACHINE\\SOFTWARE\\LibreOffice\\UNO\\InstallPath",
+                            "HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\LibreOffice\\UNO\\InstallPath"}) {
+        const QString dir = QSettings(QLatin1String(key), QSettings::NativeFormat).value(QStringLiteral("Default")).toString();
+        if (!dir.isEmpty())
+            candidates << QDir::fromNativeSeparators(dir);
+    }
+    for (const QString &base : {qEnvironmentVariable("ProgramFiles"), qEnvironmentVariable("ProgramW6432")})
+        if (!base.isEmpty())
+            candidates << QDir::fromNativeSeparators(base) + QStringLiteral("/LibreOffice/program");
+    for (const QString &dir : std::as_const(candidates)) {
+        if (QFileInfo::exists(dir + QStringLiteral("/mergedlo.dll")) || QFileInfo::exists(dir + QStringLiteral("/sofficeapp.dll")))
+            return QDir::cleanPath(dir);
+    }
+    return QDir::cleanPath(candidates.first());
+#else
     const QStringList candidates = {
         QStringLiteral(PENWRIGHT_LO_PROGRAM_DIR),
         QStringLiteral("/usr/lib/libreoffice/program"),
@@ -36,6 +78,7 @@ QString LokEngine::programDir()
             return dir;
     }
     return candidates.first();
+#endif
 }
 
 namespace
@@ -102,11 +145,25 @@ bool LokEngine::start(QString *error)
                                               QStringLiteral("Color"), QString::number(color));
     appearance << ProfileConfig::propItem(QStringLiteral("/org.openoffice.Office.UI/ColorScheme"), QStringLiteral("CurrentColorScheme"),
                                           colorSchemeName(m_darkPages));
+    // Penwright is updated as a whole; LibreOffice's own update check mustn't run inside it.
+    appearance << ProfileConfig::propItem(
+        QStringLiteral("/org.openoffice.Office.Jobs/Jobs/org.openoffice.Office.Jobs:Job['UpdateCheck']/Arguments"),
+        QStringLiteral("AutoCheckEnabled"), QStringLiteral("false"));
     if (!ProfileConfig::merge(profile, appearance, &prepError))
         qWarning("%s", qPrintable(prepError));
 
-    const QByteArray dir = QFile::encodeName(programDir());
+    // lok_init wants native separators: on Windows it appends "\\..\\URE\\bin" etc. to it.
+    const QByteArray dir = QFile::encodeName(QDir::toNativeSeparators(programDir()));
+    const bool trace = qEnvironmentVariableIsSet("PENWRIGHT_TRACE");
+    if (trace) {
+        std::fprintf(stderr, "penwright: starting LibreOffice from %s, profile %s\n", dir.constData(), profileUrl.constData());
+        std::fflush(stderr);
+    }
     lok::Office *office = lok::lok_cpp_init(dir.constData(), profileUrl.constData());
+    if (trace) {
+        std::fprintf(stderr, "penwright: lok_init returned %p\n", static_cast<void *>(office));
+        std::fflush(stderr);
+    }
     if (!office) {
         m_lastError = QStringLiteral("Could not start the LibreOffice engine from %1. "
                                      "Is LibreOffice installed? Set PENWRIGHT_LO_PATH to its program folder.")
@@ -136,7 +193,25 @@ QString LokEngine::version() const
     return obj.value(QStringLiteral("ProductVersion")).toString() + obj.value(QStringLiteral("ProductExtension")).toString();
 }
 
+void LokEngine::exitNow(int code)
+{
+    std::fflush(nullptr);
+#ifdef Q_OS_WIN
+    TerminateProcess(GetCurrentProcess(), UINT(code));
+#endif
+    std::_Exit(code);
+}
+
 void LokEngine::shutdown()
 {
+    const bool trace = qEnvironmentVariableIsSet("PENWRIGHT_TRACE");
+    if (trace) {
+        std::fprintf(stderr, "penwright: stopping LibreOffice\n");
+        std::fflush(stderr);
+    }
     m_office.reset();
+    if (trace) {
+        std::fprintf(stderr, "penwright: LibreOffice stopped\n");
+        std::fflush(stderr);
+    }
 }
