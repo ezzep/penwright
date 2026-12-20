@@ -12,6 +12,12 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
+Smooth typing (0.7.1):
+
+- As in recent Microsoft Word, the cursor glides to its new place instead of jumping, and the
+  letters you type slide in behind it. Turn it off with **View > Smooth Typing** (it is on by
+  default and remembered). It only runs while the cursor moves, for about a tenth of a second.
+
 Find & Replace and Print (0.7.0):
 
 - **Edit > Find & Replace** (Ctrl+F, or Ctrl+H to start in the replace box) opens a bar above

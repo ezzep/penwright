@@ -384,6 +384,17 @@ void MainWindow::setupActions()
               QStringLiteral("configure-shortcuts"), QKeySequence(), [this] { ShortcutsDialog(m_actions, this).exec(); });
 #endif
 
+    QAction *smooth = addAction(QStringLiteral("view_smooth_typing"), i18n("Smooth &Typing"), QString(),
+                                QKeySequence(), [] {});
+    smooth->setCheckable(true);
+    smooth->setToolTip(i18n("The cursor glides as you type and new letters slide in behind it"));
+    smooth->setChecked(QSettings().value(QStringLiteral("Editing/smoothTyping"), true).toBool());
+    m_view->setSmoothTyping(smooth->isChecked());
+    connect(smooth, &QAction::toggled, this, [this](bool on) {
+        m_view->setSmoothTyping(on);
+        QSettings().setValue(QStringLiteral("Editing/smoothTyping"), on);
+    });
+
     QAction *focus = addAction(QStringLiteral("view_focus_mode"), i18n("&Focus Mode"), QStringLiteral("view-fullscreen"),
                                QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F), [] {});
     focus->setCheckable(true);
