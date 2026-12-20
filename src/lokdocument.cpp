@@ -13,6 +13,10 @@
 #include <QJsonObject>
 #include <QMetaObject>
 #include <QTimer>
+#include <chrono>
+#include <mutex>
+#include <set>
+#include <thread>
 #include <utility>
 #include <QUrl>
 
@@ -223,7 +227,7 @@ void LokDocument::markReady()
         uno(command, args);
 }
 
-void LokDocument::uno(const QByteArray &command, const QByteArray &jsonArgs)
+void LokDocument::uno(const QByteArray &command, const QByteArray &jsonArgs, bool wait)
 {
     if (!m_ready) {
         m_pendingUno.append({command, jsonArgs});
@@ -237,7 +241,8 @@ void LokDocument::uno(const QByteArray &command, const QByteArray &jsonArgs)
     // either fail or land in another open document. Point it at this one every time.
     reactivateFrame();
 #endif
-    m_doc->postUnoCommand(command.constData(), args, debug);
+    // Asking to be told when it's done makes LibreOffice run the command synchronously.
+    m_doc->postUnoCommand(command.constData(), args, debug || wait);
 }
 
 bool LokDocument::saveAs(const QString &path, const QString &format, bool takeOwnership, QString *error)
@@ -294,6 +299,63 @@ bool LokDocument::paste(const QByteArray &mimeType, const QByteArray &data)
     return m_doc->paste(mimeType.constData(), data.constData(), size_t(data.size()));
 }
 
+namespace
+{
+/// Engine dialogs that are open now, by window id. Thread-safe.
+class DialogSet
+{
+public:
+    void insert(unsigned id) { std::lock_guard lock(m_mutex); m_ids.insert(id); }
+    void remove(unsigned id) { std::lock_guard lock(m_mutex); m_ids.erase(id); }
+    bool contains(unsigned id) { std::lock_guard lock(m_mutex); return m_ids.count(id) > 0; }
+
+private:
+    std::mutex m_mutex;
+    std::set<unsigned> m_ids;
+};
+
+DialogSet &openDialogs()
+{
+    static DialogSet set;
+    return set;
+}
+}
+
+void LokDocument::answerDialog(const QByteArray &payload)
+{
+    // Penwright never shows LibreOffice's own dialogs, but a few commands open one anyway and
+    // wait for it in a nested loop, which would freeze the window. This runs inside the
+    // callback, while LibreOffice waits, so the answer reaches the dialog's loop.
+    const QJsonObject window = QJsonDocument::fromJson(payload).object();
+    if (window.value(QStringLiteral("action")).toString() == QLatin1String("close"))
+        openDialogs().remove(window.value(QStringLiteral("id")).toString().toUInt());
+    if (window.value(QStringLiteral("action")).toString() != QLatin1String("created")
+        || window.value(QStringLiteral("type")).toString() != QLatin1String("dialog"))
+        return;
+    const unsigned id = window.value(QStringLiteral("id")).toString().toUInt();
+    const QString name = window.value(QStringLiteral("unique_id")).toString();
+    openDialogs().insert(id);
+    qDebug("LibreOffice dialog %s (%u)", qPrintable(name), id);
+    if (name == QLatin1String("DeleteHeaderDialog") || name == QLatin1String("DeleteFooterDialog")) {
+        // "Delete header/footer and its contents?" The user asked to remove it: answer Yes.
+        // Press "_Yes" by its mnemonic, Alt+Y. ("No" is the default button, and which
+        // button has the focus differs between LibreOffice versions.)
+        constexpr int KeyY = 512 + 24, ModAlt = 0x4000; // css::awt::Key::Y, KEY_MOD2
+        m_doc->postWindowKeyEvent(id, LOK_KEYEVENT_KEYINPUT, 'y', KeyY | ModAlt);
+        m_doc->postWindowKeyEvent(id, LOK_KEYEVENT_KEYUP, 'y', KeyY | ModAlt);
+        // If that doesn't answer it, close it (= No) a little later, so the engine is never
+        // left stuck. This thread is busy in the dialog's loop, so wait on another one.
+        lok::Document *engineDoc = m_doc.get();
+        std::thread([engineDoc, id] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+            if (openDialogs().contains(id))
+                engineDoc->postWindow(id, LOK_WINDOW_CLOSE);
+        }).detach();
+    } else {
+        m_doc->postWindow(id, LOK_WINDOW_CLOSE);
+    }
+}
+
 void LokDocument::callback(int type, const char *payload, void *data)
 {
     auto *self = static_cast<LokDocument *>(data);
@@ -302,6 +364,8 @@ void LokDocument::callback(int type, const char *payload, void *data)
     static const bool debugTiles = qEnvironmentVariableIsSet("PENWRIGHT_DEBUG_TILES");
     if ((debug && type != LOK_CALLBACK_INVALIDATE_TILES) || (debugTiles && type == LOK_CALLBACK_INVALIDATE_TILES))
         qDebug("lok callback %d: %s", type, copy.left(type == LOK_CALLBACK_CONTEXT_MENU ? 20000 : 200).constData());
+    if (type == LOK_CALLBACK_WINDOW)
+        self->answerDialog(copy);
     // LibreOffice may call us from its own thread; hop to ours.
     QMetaObject::invokeMethod(self, [self, type, copy] { self->handleCallback(type, copy); }, Qt::QueuedConnection);
 }
@@ -317,8 +381,10 @@ void LokDocument::handleCallback(int type, const QByteArray &payload)
         break;
     case LOK_CALLBACK_INVALIDATE_VISIBLE_CURSOR: {
         const QRect r = parseLokRect(payload);
-        if (!r.isNull())
+        if (!r.isNull()) {
+            m_cursor = r;
             Q_EMIT cursorMoved(r);
+        }
         break;
     }
     case LOK_CALLBACK_CURSOR_VISIBLE:
@@ -332,7 +398,15 @@ void LokDocument::handleCallback(int type, const QByteArray &payload)
         if (payload.startsWith('{')) {
             const QJsonObject obj = QJsonDocument::fromJson(payload).object();
             command = obj.value(QStringLiteral("commandName")).toString();
-            value = obj.value(QStringLiteral("state")).toVariant().toString();
+            const QJsonValue state = obj.value(QStringLiteral("state"));
+            // Some states are lists or maps, e.g. the page styles that have a header
+            // (LibreOffice 25+ sends those as JSON). Keep them as compact JSON text.
+            if (state.isObject())
+                value = QString::fromUtf8(QJsonDocument(state.toObject()).toJson(QJsonDocument::Compact));
+            else if (state.isArray())
+                value = QString::fromUtf8(QJsonDocument(state.toArray()).toJson(QJsonDocument::Compact));
+            else
+                value = state.toVariant().toString();
         } else {
             const int eq = payload.indexOf('=');
             if (eq < 0)

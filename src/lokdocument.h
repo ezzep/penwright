@@ -41,7 +41,10 @@ public:
     void setVisibleArea(const QRect &twips);
     /// Switches between a light and a dark page on screen. Saved files are not affected.
     void setDarkPage(bool dark);
-    void uno(const QByteArray &command, const QByteArray &jsonArgs = {});
+    /// Sends a UNO command. LibreOfficeKit normally queues it to run a moment later; with
+    /// @p wait it runs before this returns, so the next call (e.g. selection()) sees its effect.
+    /// Don't mix the two in one sequence: a waited command can overtake queued ones.
+    void uno(const QByteArray &command, const QByteArray &jsonArgs = {}, bool wait = false);
 
     /// Saves to @p path. @p format is an extension LibreOffice knows ("odt", "docx", "rtf", "txt", "pdf").
     /// With @p takeOwnership the document now lives at @p path (normal "Save As");
@@ -54,6 +57,9 @@ public:
 
     /// Latest value LibreOffice reported for a command, e.g. state(".uno:Bold") == "true".
     QString state(const QString &command) const { return m_states.value(command); }
+
+    /// Where the text cursor was last reported, in twips (null before the first report).
+    QRect cursorRect() const { return m_cursor; }
 
     /// Page rectangles in twips, top to bottom.
     QVector<QRect> pageRects() const;
@@ -88,6 +94,8 @@ private:
     explicit LokDocument(lok::Document *doc);
     static void callback(int type, const char *payload, void *data);
     void handleCallback(int type, const QByteArray &payload);
+    /// Answers a LibreOffice dialog that would otherwise block the engine (see the .cpp).
+    void answerDialog(const QByteArray &payload);
     void refreshSize();
 
     void markReady();
@@ -106,6 +114,7 @@ private:
     int m_viewId = -1;
     QVector<QPair<QByteArray, QByteArray>> m_pendingUno;
     QHash<QString, QString> m_states;
+    QRect m_cursor;
     bool m_bgra = true;
 };
 

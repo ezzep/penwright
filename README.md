@@ -12,6 +12,20 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
+Headers, footers and page numbers (0.8.0):
+
+- The new **Page** menu (and the **Header & Footer** box on the InfoBox's Page tab) turns a
+  **Header** or **Footer** on for every page; the cursor goes straight into it so you can type.
+  **Go to Header**, **Go to Footer** and **Back to Text** move between them and the page text.
+  Turning one off asks first, since its text goes with it.
+- **Page > Page Numbers…** puts numbers at the top or bottom of every page, left, centered or
+  right, reading "7", "Page 7", "Page 7 of 12", "7 of 12" or "- 7 -", with a small preview.
+  If the header or footer already has text, the number goes on a line of its own above it.
+- **Title Page** (or "Don't number the first page" in the dialog) leaves page 1 without a
+  header, footer or number.
+- **Insert > Page Number** and **Page Count** put the live fields anywhere, e.g. to write your
+  own "Page 3 of 9" in a header. Everything is saved in .odt and .docx files.
+
 Smooth typing (0.7.1):
 
 - As in recent Microsoft Word, the cursor glides to its new place instead of jumping, and the
