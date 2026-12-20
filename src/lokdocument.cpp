@@ -362,7 +362,15 @@ void LokDocument::handleCallback(int type, const QByteArray &payload)
         if (payload.startsWith('{')) {
             const QJsonObject obj = QJsonDocument::fromJson(payload).object();
             command = obj.value(QStringLiteral("commandName")).toString();
-            value = obj.value(QStringLiteral("state")).toVariant().toString();
+            const QJsonValue state = obj.value(QStringLiteral("state"));
+            // Some states are lists or maps, e.g. the page styles that have a header
+            // (LibreOffice 25+ sends those as JSON). Keep them as compact JSON text.
+            if (state.isObject())
+                value = QString::fromUtf8(QJsonDocument(state.toObject()).toJson(QJsonDocument::Compact));
+            else if (state.isArray())
+                value = QString::fromUtf8(QJsonDocument(state.toArray()).toJson(QJsonDocument::Compact));
+            else
+                value = state.toVariant().toString();
         } else {
             const int eq = payload.indexOf('=');
             if (eq < 0)

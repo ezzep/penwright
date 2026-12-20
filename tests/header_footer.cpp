@@ -143,7 +143,10 @@ private Q_SLOTS:
     {
         QVERIFY(!action("page_header")->isChecked());
         action("page_header")->trigger(); // turns it on and puts the cursor in it
-        QVERIFY(QTest::qWaitFor([&] { return action("page_header")->isChecked(); }, 10000));
+        QVERIFY2(QTest::qWaitFor([&] { return action("page_header")->isChecked(); }, 10000),
+                 qPrintable(QStringLiteral("header state: [%1], page style: [%2]")
+                                .arg(m_doc->state(QStringLiteral(".uno:InsertPageHeader")),
+                                     m_doc->state(QStringLiteral(".uno:PageStyleName")))));
         type(QStringLiteral("Sermon Notes"));
         QVERIFY(waitForPages([](const QStringList &p) {
             return p.size() == 3 && p[0].startsWith(QLatin1String("Sermon Notes Chapter one"))
