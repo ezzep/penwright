@@ -49,8 +49,8 @@ void backToText(LokDocument *doc);
 /// Inserts a page number in @p format at the cursor, as fields that update by themselves.
 void insertPageNumber(LokDocument *doc, NumberFormat format);
 /// Puts page numbers in the header (footer), aligned @p alignment (left, center or right).
-/// An empty area gets just the number; one that already has text gets the number on a new
-/// line below it. Turns the area on if it is off, and leaves the cursor where it was.
+/// An empty area gets just the number; one that already has text gets the number on a
+/// line of its own above that text. Turns the area on if it is off, and leaves the cursor where it was.
 void addPageNumbers(LokDocument *doc, Area area, Qt::Alignment alignment, NumberFormat format);
 
 /// Remembers where the cursor is (a hidden bookmark), and goes back there, for steps that

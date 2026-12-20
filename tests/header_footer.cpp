@@ -196,13 +196,14 @@ private Q_SLOTS:
         QVERIFY(QTest::qWaitFor([&] { return action("page_footer")->isChecked() && action("page_header")->isChecked(); }, 5000));
 
         action("page_first_different")->trigger();
-        QVERIFY(waitForPages([](const QStringList &p) { return p.size() == 3 && p[0].endsWith(QLatin1String("Page 1 of 3")); }));
+        QVERIFY2(waitForPages([](const QStringList &p) { return p.size() == 3 && p[0].endsWith(QLatin1String("Page 1 of 3")); }),
+                 qPrintable(m_doc->state(QStringLiteral(".uno:PageStyleName"))));
         QVERIFY(!action("page_first_different")->isChecked());
     }
 
-    void secondNumberGoesOnItsOwnLine()
+    void secondNumberGetsItsOwnLine()
     {
-        // The dialog again, into the header, which already has text: the number goes below it.
+        // The dialog again, into the header, which already has text: the number goes above it.
         QTimer::singleShot(300, this, [] {
             auto *dialog = qobject_cast<PageNumberDialog *>(QApplication::activeModalWidget());
             QVERIFY(dialog);
@@ -216,8 +217,8 @@ private Q_SLOTS:
         QVERIFY(waitForPages([](const QStringList &p) {
             // PDF text extraction loses the spaces in "- 2 -" on the right edge, so ignore spaces.
             return p.size() == 3 && p[0] == QLatin1String("Chapter one")
-                && squashed(p[1]).startsWith(QLatin1String("SermonNotes-2-Chaptertwo"))
-                && squashed(p[2]).startsWith(QLatin1String("SermonNotes-3-Chapterthree"));
+                && squashed(p[1]).startsWith(QLatin1String("-2-SermonNotesChaptertwo"))
+                && squashed(p[2]).startsWith(QLatin1String("-3-SermonNotesChapterthree"));
         }));
         QVERIFY(action("page_first_different")->isChecked());
         // The dialog remembers its choices.
@@ -242,7 +243,7 @@ private Q_SLOTS:
         action("page_footer")->trigger();
         QVERIFY(waitForPages([](const QStringList &p) {
             return p.size() == 3 && !p.join(QLatin1Char(' ')).contains(QLatin1String("of 3"))
-                && squashed(p[1]).startsWith(QLatin1String("SermonNotes-2-"));
+                && squashed(p[1]).startsWith(QLatin1String("-2-SermonNotes"));
         }));
         QVERIFY(QTest::qWaitFor([&] { return !action("page_footer")->isChecked(); }, 5000));
     }
@@ -276,7 +277,7 @@ private Q_SLOTS:
         auto doc = Poppler::Document::load(pdf);
         QVERIFY(doc && doc->numPages() == 3);
         const QString last = doc->page(2)->text(QRectF()).simplified();
-        QVERIFY2(squashed(last).startsWith(QLatin1String("SermonNotes-3-")) && squashed(last).endsWith(QLatin1String("3/3")),
+        QVERIFY2(squashed(last).startsWith(QLatin1String("-3-SermonNotes")) && squashed(last).endsWith(QLatin1String("3/3")),
                  qPrintable(last));
         QVERIFY(!doc->page(0)->text(QRectF()).contains(QLatin1String("Sermon")));
         // The bookmark that keeps the cursor's place is gone again.

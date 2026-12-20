@@ -13,6 +13,10 @@
 #include <QJsonObject>
 #include <QMetaObject>
 #include <QTimer>
+#include <chrono>
+#include <mutex>
+#include <set>
+#include <thread>
 #include <utility>
 #include <QUrl>
 
@@ -295,26 +299,58 @@ bool LokDocument::paste(const QByteArray &mimeType, const QByteArray &data)
     return m_doc->paste(mimeType.constData(), data.constData(), size_t(data.size()));
 }
 
+namespace
+{
+/// Engine dialogs that are open now, by window id. Thread-safe.
+class DialogSet
+{
+public:
+    void insert(unsigned id) { std::lock_guard lock(m_mutex); m_ids.insert(id); }
+    void remove(unsigned id) { std::lock_guard lock(m_mutex); m_ids.erase(id); }
+    bool contains(unsigned id) { std::lock_guard lock(m_mutex); return m_ids.count(id) > 0; }
+
+private:
+    std::mutex m_mutex;
+    std::set<unsigned> m_ids;
+};
+
+DialogSet &openDialogs()
+{
+    static DialogSet set;
+    return set;
+}
+}
+
 void LokDocument::answerDialog(const QByteArray &payload)
 {
     // Penwright never shows LibreOffice's own dialogs, but a few commands open one anyway and
     // wait for it in a nested loop, which would freeze the window. This runs inside the
     // callback, while LibreOffice waits, so the answer reaches the dialog's loop.
     const QJsonObject window = QJsonDocument::fromJson(payload).object();
+    if (window.value(QStringLiteral("action")).toString() == QLatin1String("close"))
+        openDialogs().remove(window.value(QStringLiteral("id")).toString().toUInt());
     if (window.value(QStringLiteral("action")).toString() != QLatin1String("created")
         || window.value(QStringLiteral("type")).toString() != QLatin1String("dialog"))
         return;
     const unsigned id = window.value(QStringLiteral("id")).toString().toUInt();
     const QString name = window.value(QStringLiteral("unique_id")).toString();
+    openDialogs().insert(id);
     qDebug("LibreOffice dialog %s (%u)", qPrintable(name), id);
     if (name == QLatin1String("DeleteHeaderDialog") || name == QLatin1String("DeleteFooterDialog")) {
         // "Delete header/footer and its contents?" The user asked to remove it: answer Yes.
-        // "No" is the default button and "Yes" comes after it: Tab to "Yes", then press it.
-        constexpr int KeyTab = 1282, KeySpace = 1284; // css::awt::Key
-        m_doc->postWindowKeyEvent(id, LOK_KEYEVENT_KEYINPUT, '\t', KeyTab);
-        m_doc->postWindowKeyEvent(id, LOK_KEYEVENT_KEYUP, '\t', KeyTab);
-        m_doc->postWindowKeyEvent(id, LOK_KEYEVENT_KEYINPUT, ' ', KeySpace);
-        m_doc->postWindowKeyEvent(id, LOK_KEYEVENT_KEYUP, ' ', KeySpace);
+        // Press "_Yes" by its mnemonic, Alt+Y. ("No" is the default button, and which
+        // button has the focus differs between LibreOffice versions.)
+        constexpr int KeyY = 512 + 24, ModAlt = 0x4000; // css::awt::Key::Y, KEY_MOD2
+        m_doc->postWindowKeyEvent(id, LOK_KEYEVENT_KEYINPUT, 'y', KeyY | ModAlt);
+        m_doc->postWindowKeyEvent(id, LOK_KEYEVENT_KEYUP, 'y', KeyY | ModAlt);
+        // If that doesn't answer it, close it (= No) a little later, so the engine is never
+        // left stuck. This thread is busy in the dialog's loop, so wait on another one.
+        lok::Document *engineDoc = m_doc.get();
+        std::thread([engineDoc, id] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+            if (openDialogs().contains(id))
+                engineDoc->postWindow(id, LOK_WINDOW_CLOSE);
+        }).detach();
     } else {
         m_doc->postWindow(id, LOK_WINDOW_CLOSE);
     }

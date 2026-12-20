@@ -6,6 +6,7 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStringList>
 
 // Every command here waits for the engine (LokDocument::uno's "wait"): the steps depend on
 // where the previous one left the cursor, and some read the document in between.
@@ -47,15 +48,14 @@ QByteArray alignCommand(Qt::Alignment alignment)
     return QByteArrayLiteral(".uno:CenterPara");
 }
 
-/// The text of the header or footer the cursor is in. Leaves the cursor at the end of it.
-QString areaText(LokDocument *doc)
+/// The text of the paragraph from the cursor on (the cursor stays where it is).
+QString paragraphText(LokDocument *doc)
 {
-    // In a header, "start/end of document" mean the start and end of the header's text.
-    // ("Select all" would select it too, but afterwards the cursor is out in the page text.)
-    doc->uno(".uno:GoToEndOfDoc", {}, true);
-    doc->uno(".uno:StartOfDocumentSel", {}, true);
+    // Only paragraph-wide moves here: in a header, "start/end of document" behave
+    // differently between LibreOffice versions (on 26.x they can leave the header).
+    doc->uno(".uno:EndOfParaSel", {}, true);
     const QString text = QString::fromUtf8(doc->selection("text/plain;charset=utf-8"));
-    doc->uno(".uno:GoToEndOfDoc", {}, true);
+    doc->uno(".uno:GoToStartOfPara", {}, true);
     return text;
 }
 }
@@ -209,9 +209,12 @@ void addPageNumbers(LokDocument *doc, Area area, Qt::Alignment alignment, Number
         return;
     markCursor(doc);
     const bool wasOn = isOn(doc, area);
-    edit(doc, area);
-    if (wasOn && !areaText(doc).trimmed().isEmpty())
+    edit(doc, area); // the cursor is now at the start of its text
+    if (wasOn && !paragraphText(doc).trimmed().isEmpty()) {
+        // Give the number a line of its own above the text already there.
         doc->uno(".uno:InsertPara", {}, true);
+        doc->uno(".uno:GoUp", {}, true);
+    }
     doc->uno(alignCommand(alignment), {}, true);
     insertPageNumber(doc, format);
     returnToMark(doc);
@@ -226,10 +229,14 @@ void setDifferentFirstPage(LokDocument *doc, bool on)
     doc->uno(".uno:GoToStartOfDoc", {}, true);
     // LibreOffice's "First Page" style has no header or footer and is followed by the
     // normal page style, so only page 1 changes.
-    const QString style = on ? firstPageStyle() : QStringLiteral("Default Page Style");
-    doc->uno(".uno:StyleApply", UnoArgs::build({UnoArgs::string(QStringLiteral("Style"), style),
-                                                UnoArgs::string(QStringLiteral("FamilyName"), QStringLiteral("PageStyles"))}),
-             true);
+    // The normal style is "Default Page Style" to LibreOffice 24 and "Standard" (its
+    // internal name) to 26; each ignores the name it doesn't know.
+    const QStringList styles = on ? QStringList{firstPageStyle()}
+                                  : QStringList{QStringLiteral("Standard"), QStringLiteral("Default Page Style")};
+    for (const QString &style : styles)
+        doc->uno(".uno:StyleApply", UnoArgs::build({UnoArgs::string(QStringLiteral("Style"), style),
+                                                    UnoArgs::string(QStringLiteral("FamilyName"), QStringLiteral("PageStyles"))}),
+                 true);
     returnToMark(doc);
 }
 

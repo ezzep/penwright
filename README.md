@@ -20,7 +20,7 @@ Headers, footers and page numbers (0.8.0):
   Turning one off asks first, since its text goes with it.
 - **Page > Page Numbers…** puts numbers at the top or bottom of every page, left, centered or
   right, reading "7", "Page 7", "Page 7 of 12", "7 of 12" or "- 7 -", with a small preview.
-  If the header or footer already has text, the number goes on a line of its own below it.
+  If the header or footer already has text, the number goes on a line of its own above it.
 - **Title Page** (or "Don't number the first page" in the dialog) leaves page 1 without a
   header, footer or number.
 - **Insert > Page Number** and **Page Count** put the live fields anywhere, e.g. to write your
