@@ -98,7 +98,9 @@ bool isOn(LokDocument *doc, Area area)
         return false;
     const QJsonObject styles =
         QJsonDocument::fromJson(doc->state(QString::fromLatin1(areaCommand(area))).toUtf8()).object();
-    return styles.value(targetPageStyle(doc)).toBool();
+    // LibreOffice 24 sends true, 25+ the string "true".
+    const QJsonValue on = styles.value(targetPageStyle(doc));
+    return on.toBool() || on.toString() == QLatin1String("true");
 }
 
 void setOn(LokDocument *doc, Area area, bool on)
