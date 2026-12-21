@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(penwright VERSION 0.8.0 LANGUAGES CXX)
+project(penwright VERSION 0.8.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -102,6 +102,7 @@ add_executable(penwright
     src/findreplacebar.cpp
     src/documentprinter.cpp
     src/pagenumberdialog.cpp
+    src/ribbonbar.cpp
     src/penwright.qrc
 )
 if(WIN32)
@@ -179,7 +180,7 @@ if(BUILD_TESTING)
     add_executable(typing tests/typing.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
-        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/ribbonbar.cpp
         src/penwright.qrc)
     target_link_libraries(typing PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
@@ -191,7 +192,7 @@ if(BUILD_TESTING)
     add_executable(find_print tests/find_print.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
-        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/ribbonbar.cpp
         src/penwright.qrc)
     target_link_libraries(find_print PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
@@ -203,7 +204,7 @@ if(BUILD_TESTING)
     add_executable(header_footer tests/header_footer.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
-        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/ribbonbar.cpp
         src/penwright.qrc)
     target_link_libraries(header_footer PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)

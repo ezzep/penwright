@@ -43,6 +43,10 @@ void build(QMainWindow *window, const QString &rcPath, const QHash<QString, QAct
                 toolbar = new QToolBar(window);
                 toolbar->setObjectName(xml.attributes().value(QLatin1String("name")).toString());
                 toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+#ifndef Q_OS_WIN // Windows keeps the style's larger SmartIcons
+                if (const int size = xml.attributes().value(QLatin1String("iconSize")).toInt(); size > 0)
+                    toolbar->setIconSize(QSize(size, size));
+#endif
                 window->addToolBar(toolbar);
             } else if (name == QLatin1String("text")) {
                 const QString text = QCoreApplication::translate("penwright", xml.readElementText().toUtf8().constData());

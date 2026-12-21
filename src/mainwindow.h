@@ -30,6 +30,8 @@ class QJsonArray;
 class QDockWidget;
 class QLabel;
 class QSlider;
+class QToolBar;
+class RibbonBar;
 
 class MainWindow : public MainWindowBase
 {
@@ -97,6 +99,8 @@ private:
     void showWritingToolsSettings();
     void updateGrammarStatus();
     void applyTheme();
+    void setupRibbon();
+    void setToolbarStyle(bool ribbon);
     /// The page the cursor is on (1-based), from the status bar's page state.
     int currentPage() const;
     /// Prints @p pages on @p printer (CUPS first, then drawing through Qt) and says so in the status bar.
@@ -125,6 +129,8 @@ private:
     QLabel *m_zoomLabel = nullptr;
     QSlider *m_zoomSlider = nullptr;
     bool m_inTable = false;
+    RibbonBar *m_ribbon = nullptr;
+    QToolBar *m_ribbonBar = nullptr; // holds the ribbon so it spans the window above the docks
     /// Page 1 is a title page (its own page style, no header or footer). Learned whenever
     /// the cursor is on page 1, since LibreOffice only reports the style at the cursor.
     bool m_firstPageDifferent = false;
