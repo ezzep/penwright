@@ -101,6 +101,7 @@ private:
     void applyTheme();
     void setupRibbon();
     void setToolbarStyle(bool ribbon);
+    void compactSmartIcons();
     /// The page the cursor is on (1-based), from the status bar's page state.
     int currentPage() const;
     /// Prints @p pages on @p printer (CUPS first, then drawing through Qt) and says so in the status bar.

@@ -243,6 +243,7 @@ void MainWindow::setupRibbon()
             a->setIcon(QIcon::fromTheme(QString::fromLatin1(icon)));
     }
 
+    compactSmartIcons();
     m_ribbon = new RibbonBar(m_actions, this);
     m_ribbonBar = new QToolBar(i18n("Ribbon"), this);
     m_ribbonBar->setObjectName(QStringLiteral("ribbonToolBar"));
@@ -271,6 +272,20 @@ void MainWindow::setToolbarStyle(bool ribbon)
     }
     for (QToolBar *bar : findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
         bar->setVisible((bar == m_ribbonBar) == ribbon);
+}
+
+// The SmartIcons are small and unlabeled, like Word Pro's. KDE's main toolbar would otherwise follow
+// the desktop's "text beside icons" setting, which the rc file's iconText alone doesn't override.
+void MainWindow::compactSmartIcons()
+{
+#ifndef Q_OS_WIN // Windows keeps the style's larger SmartIcons
+    for (const char *name : {"mainToolBar", "contextToolBar"}) {
+        if (auto *bar = findChild<QToolBar *>(QString::fromLatin1(name), Qt::FindDirectChildrenOnly)) {
+            bar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+            bar->setIconSize(QSize(16, 16));
+        }
+    }
+#endif
 }
 
 MainWindow::~MainWindow()
