@@ -297,10 +297,17 @@ private Q_SLOTS:
         const QString pdf = m_dir.filePath(QStringLiteral("reopened-%1.pdf").arg(format));
         QVERIFY(reopened->saveAs(pdf, QStringLiteral("pdf"), false));
         const QStringList p = pdfPages(pdf);
-        QVERIFY2(p.size() == 2, qPrintable(p.join(QLatin1Char('|'))));
+        QVERIFY2(!p.isEmpty(), qPrintable(pdf));
         QVERIFY2(p[0].contains(QLatin1String("1SeeLuke6:20.CompareIsaiah61:1.2Psalm37:11.")), qPrintable(p[0]));
         QVERIFY2(p[0].contains(QStringLiteral("†KJVreading.")), qPrintable(p[0]));
-        QVERIFY2(p[1].endsWith(QLatin1String("*Matthew5istheSermonontheMount.")), qPrintable(p[1]));
+        if (format == QLatin1String("odt")) {
+            QVERIFY2(p.size() == 2, qPrintable(p.join(QLatin1Char('|'))));
+            QVERIFY2(p[1].endsWith(QLatin1String("*Matthew5istheSermonontheMount.")), qPrintable(p[1]));
+        } else {
+            // Word files have no endnote pages: LibreOffice 26 puts reopened .docx endnotes
+            // right after the text instead (24 still gives them a page), so only check they're kept.
+            QVERIFY2(p.join(QString()).contains(QLatin1String("*Matthew5istheSermonontheMount.")), qPrintable(p.join(QLatin1Char('|'))));
+        }
     }
 };
 
