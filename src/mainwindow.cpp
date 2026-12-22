@@ -12,6 +12,8 @@
 #include "lokengine.h"
 #include "writingtools.h"
 #include "lokcommands.h"
+#include "notedialog.h"
+#include "notes.h"
 #include "pagenumberdialog.h"
 #include "pickerbutton.h"
 #include "ribbonbar.h"
@@ -227,6 +229,7 @@ void MainWindow::setupRibbon()
         {"view_divider_tabs", i18n("Divider Tabs")},
         {"insert_page_number", i18n("Page Number")},
         {"insert_page_count", i18n("Page Count")},
+        {"insert_note_dialog", i18n("Note Options")},
     };
     for (const auto &[name, label] : labels) {
         if (QAction *a = m_actions.value(QString::fromLatin1(name)))
@@ -237,6 +240,7 @@ void MainWindow::setupRibbon()
         {"page_header", "align-vertical-top"},       {"page_footer", "align-vertical-bottom"},
         {"page_first_different", "view-pages-single"}, {"insert_page_number", "draw-number"},
         {"insert_page_count", "document-multiple"},  {"view_smooth_typing", "smooth"},
+        {"insert_note_dialog", "configure"},
     };
     for (const auto &[name, icon] : icons) {
         if (QAction *a = m_actions.value(QString::fromLatin1(name)); a && a->icon().isNull())
@@ -441,8 +445,14 @@ void MainWindow::setupActions()
               [this] { HeaderFooter::edit(m_doc.get(), Area::Header); m_view->setFocus(); });
     addAction(QStringLiteral("page_edit_footer"), i18n("Go to F&ooter"), QStringLiteral("go-bottom"), QKeySequence(),
               [this] { HeaderFooter::edit(m_doc.get(), Area::Footer); m_view->setFocus(); });
-    addAction(QStringLiteral("page_back_to_text"), i18n("&Back to Text"), QStringLiteral("go-jump"), QKeySequence(),
-              [this] { HeaderFooter::backToText(m_doc.get()); m_view->setFocus(); });
+    addAction(QStringLiteral("page_back_to_text"), i18n("&Back to Text"), QStringLiteral("go-jump"), QKeySequence(), [this] {
+        // From a header, a footer, or a footnote or endnote.
+        if (Notes::cursorInNote(m_doc.get()))
+            Notes::backToReference(m_doc.get());
+        else
+            HeaderFooter::backToText(m_doc.get());
+        m_view->setFocus();
+    });
     addAction(QStringLiteral("insert_page_number"), i18n("Page N&umber"), QString(), QKeySequence(), [this] {
         if (m_doc)
             HeaderFooter::insertPageNumber(m_doc.get(), HeaderFooter::NumberFormat::Number);
@@ -450,6 +460,24 @@ void MainWindow::setupActions()
     })->setToolTip(i18n("The number of the page it's on (use it in a header or footer)"));
     command("insert_page_count", i18n("Page &Count"), "", QKeySequence(), ".uno:InsertPageCountField")
         ->setToolTip(i18n("How many pages the document has"));
+
+    // Footnotes and endnotes. Inserting one puts the cursor in its text; Back to Text returns.
+    addAction(QStringLiteral("insert_footnote"), i18n("&Footnote"), QStringLiteral("insert-footnote"),
+              QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_F), [this] { insertNote(Notes::Kind::Footnote); })
+        ->setToolTip(i18n("A numbered note at the bottom of the page"));
+    addAction(QStringLiteral("insert_endnote"), i18n("&Endnote"), QStringLiteral("insert-endnote"),
+              QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_D), [this] { insertNote(Notes::Kind::Endnote); })
+        ->setToolTip(i18n("A numbered note at the end of the document"));
+    addAction(QStringLiteral("insert_note_dialog"), i18n("Footnote or E&ndnote…"), QString(), QKeySequence(),
+              [this] { showNoteDialog(); })
+        ->setToolTip(i18n("Choose the kind of note and its mark (such as * or †)"));
+    addAction(QStringLiteral("notes_toggle"), i18n("Go to Note / Back to Reference"), QStringLiteral("go-jump"), QKeySequence(),
+              [this] { Notes::toggleNoteAndReference(m_doc.get()); m_view->setFocus(); })
+        ->setToolTip(i18n("Between a note's mark in the text and the note itself"));
+    addAction(QStringLiteral("notes_next"), i18n("Ne&xt Note"), QStringLiteral("go-down"), QKeySequence(),
+              [this] { Notes::goToNext(m_doc.get()); m_view->setFocus(); });
+    addAction(QStringLiteral("notes_previous"), i18n("Pre&vious Note"), QStringLiteral("go-up"), QKeySequence(),
+              [this] { Notes::goToPrevious(m_doc.get()); m_view->setFocus(); });
 
     m_tableActions = {
         command("table_insert_row_above", i18n("Insert Row Above"), "edit-table-insert-row-above", QKeySequence(), ".uno:InsertRowsBefore"),
@@ -774,7 +802,7 @@ void MainWindow::onStateChanged(const QString &command, const QString &value)
     }
     if (command == QLatin1String(".uno:InsertPageHeader") || command == QLatin1String(".uno:InsertPageFooter")
         || command == QLatin1String(".uno:PageStyleName") || command == QLatin1String(".uno:InsertFootnote")
-        || command == QLatin1String(".uno:StatePageNumber"))
+        || command == QLatin1String(".uno:StatePageNumber") || command == QLatin1String(".uno:StyleApply"))
         updateHeaderFooterActions();
     // SmartIcons: the table tools appear while the cursor is in a table.
     if (command == QLatin1String(".uno:InsertRowsAfter"))
@@ -824,7 +852,33 @@ void MainWindow::updateHeaderFooterActions()
     m_actions.value(QStringLiteral("page_header"))->setChecked(HeaderFooter::isOn(m_doc.get(), Area::Header));
     m_actions.value(QStringLiteral("page_footer"))->setChecked(HeaderFooter::isOn(m_doc.get(), Area::Footer));
     m_actions.value(QStringLiteral("page_first_different"))->setChecked(m_firstPageDifferent);
-    m_actions.value(QStringLiteral("page_back_to_text"))->setEnabled(HeaderFooter::cursorInHeaderFooter(m_doc.get()));
+    const bool inNote = Notes::cursorInNote(m_doc.get());
+    m_actions.value(QStringLiteral("page_back_to_text"))->setEnabled(inNote || HeaderFooter::cursorInHeaderFooter(m_doc.get()));
+    const bool canInsertNote = Notes::canInsert(m_doc.get());
+    for (const char *name : {"insert_footnote", "insert_endnote", "insert_note_dialog"})
+        m_actions.value(QLatin1String(name))->setEnabled(canInsertNote);
+    m_actions.value(QStringLiteral("notes_toggle"))->setText(inNote ? i18n("Back to &Reference") : i18n("Go to N&ote"));
+}
+
+void MainWindow::insertNote(Notes::Kind kind, const QString &mark)
+{
+    if (!m_doc)
+        return;
+    if (!Notes::canInsert(m_doc.get())) {
+        statusBar()->showMessage(i18n("Notes can't go in a header, a footer or another note."), 4000);
+        return;
+    }
+    Notes::insert(m_doc.get(), kind, mark);
+    m_view->setFocus();
+}
+
+void MainWindow::showNoteDialog()
+{
+    if (!m_doc)
+        return;
+    NoteDialog dialog(this);
+    if (dialog.exec() == QDialog::Accepted)
+        insertNote(dialog.kind(), dialog.mark());
 }
 
 void MainWindow::setHeaderFooter(HeaderFooter::Area area, bool on)

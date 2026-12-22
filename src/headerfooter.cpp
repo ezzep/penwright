@@ -2,6 +2,7 @@
 #include "headerfooter.h"
 #include "i18n.h"
 #include "lokdocument.h"
+#include "notes.h"
 #include "unoargs.h"
 
 #include <QJsonDocument>
@@ -126,7 +127,8 @@ void setOn(LokDocument *doc, Area area, bool on)
 
 bool cursorInHeaderFooter(LokDocument *doc, Area *area)
 {
-    if (!doc || doc->state(QStringLiteral(".uno:InsertFootnote")) != QLatin1String("disabled"))
+    // Footnotes are disabled in notes too, and footnote text sits low on the page like a footer.
+    if (!doc || Notes::canInsert(doc) || Notes::cursorInNote(doc))
         return false;
     const QRect cursor = doc->cursorRect();
     const QVector<QRect> pages = doc->pageRects();

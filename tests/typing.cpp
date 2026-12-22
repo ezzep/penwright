@@ -7,6 +7,7 @@
 #include "mainwindow.h"
 #include "ribbonbar.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QTest>
 #include <QSet>
@@ -148,6 +149,14 @@ private Q_SLOTS:
         // Home, Insert, Page, Review, View; Table only while the cursor is in a table.
         QCOMPARE(ribbon->tabs()->count(), 6);
         QVERIFY(!ribbon->tabs()->isTabVisible(5));
+        // Every everyday command has a ribbon button, footnotes included.
+        for (const char *name : {"file_save", "format_bold", "insert_table", "insert_footnote", "insert_endnote",
+                                 "page_numbers", "view_show_logos"}) {
+            bool found = false;
+            for (QToolBar *row : ribbon->findChildren<QToolBar *>())
+                found |= row->actions().contains(window.findChild<QAction *>(QString::fromLatin1(name)));
+            QVERIFY2(found, name);
+        }
 
         {
             MainWindow second; // a new window opens in the remembered style

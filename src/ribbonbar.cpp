@@ -45,6 +45,8 @@ RibbonBar::RibbonBar(const QHash<QString, QAction *> &actions, QWidget *parent)
                        G{i18n("Pictures"), {S("insert_image")}, G::Large},
                        G{i18n("Pages"), {S("insert_page_break")}, G::Large},
                        G{i18n("Fields"), {S("insert_page_number"), S("insert_page_count")}, G::Large},
+                       G{i18n("Notes"), {S("insert_footnote"), S("insert_endnote"), S("insert_note_dialog")}, G::Large},
+                       G{i18n("Go To Note"), {S("notes_toggle"), S("|"), S("notes_previous"), S("notes_next")}, G::Medium},
                    }),
                    i18n("Insert"));
     m_tabs->addTab(makePage({

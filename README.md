@@ -12,13 +12,25 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
-Toolbar styles (0.8.1):
+Toolbar styles (0.9.1):
 
 - **View > Toolbar Style** switches between **Classic SmartIcons** (the default) and a **Ribbon**.
   Classic is one short row of small, unlabeled icons like Word Pro's SmartIcons; on KDE it no
   longer puts text beside the main toolbar's icons. The Ribbon has Home, Insert, Page, Review and
-  View tabs of labeled button groups, plus a Table tab while the cursor is in a table. The menus
+  View tabs (with Footnote and Endnote on the Insert tab) of labeled button groups, plus a Table tab while the cursor is in a table. The menus
   stay in both styles, and the choice is remembered.
+
+Footnotes and endnotes (0.9.0):
+
+- **Insert > Footnote** (Ctrl+Alt+F) puts a numbered note mark at the cursor and takes you to
+  the note at the bottom of the page; **Insert > Endnote** (Ctrl+Alt+D) does the same with a
+  note on pages of their own at the end of the document. Type the note, then **Page > Back to
+  Text** returns to just after the mark. Numbers update by themselves as notes come and go,
+  and deleting the mark deletes its note.
+- **Insert > Footnote or Endnote…** picks the kind and can give a note your own mark, such
+  as * or †, instead of a number.
+- **Go to Note / Back to Reference**, **Next Note** and **Previous Note** move between the
+  marks in the text and the notes. Notes are saved in .odt and .docx files.
 
 Headers, footers and page numbers (0.8.0):
 
@@ -225,6 +237,7 @@ runs fine while LibreOffice itself is open.
 | `src/logospanel.*` | The Logos Library panel |
 | `src/findreplacebar.*` | The Find & Replace bar |
 | `src/documentprinter.*` | Print and Print Preview (PDF from the engine, CUPS, Poppler) |
+| `src/notes.*`, `src/notedialog.*` | Footnotes and endnotes, and the Footnote or Endnote dialog |
 | `src/mainwindow.*` | Window, actions, status bar, focus mode, open and save |
 | `src/penwrightui.rc` | Menus and toolbar, shared by the KDE and plain Qt builds |
 | `tests/engine_smoke.cpp` | Opens, types, formats, renders, saves and reopens documents |
@@ -232,6 +245,7 @@ runs fine while LibreOffice itself is open.
 | `tests/writing_tools.cpp` | Spelling, word lists, grammar (with a stand-in server) and thesaurus |
 | `tests/themes.cpp` | Profile settings, the themes and dark pages |
 | `tests/find_print.cpp` | Find & Replace in the real window, printing and the print options |
+| `tests/notes.cpp` | Footnotes and endnotes in the real window, checked in PDF exports and saved files |
 | `tests/logos_catalog.cpp` | References, catalog reading and matching (with a stand-in catalog), the panel |
 | `data/hunspell/` | SCOWL en_US-large dictionary (see its README for the license) |
 | `data/wordlists/biblical-en.txt` | The biblical word list |

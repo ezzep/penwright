@@ -19,6 +19,7 @@ class DocumentPrinter;
 class DocumentView;
 class FindReplaceBar;
 #include "headerfooter.h"
+#include "notes.h"
 #include <QElapsedTimer>
 class InfoBox;
 class LogosPanel;
@@ -89,7 +90,11 @@ private:
     void setHeaderFooter(HeaderFooter::Area area, bool on);
     void setDifferentFirstPage(bool on);
     void showPageNumbers();
+    /// Updates the Page and note actions to where the cursor is (header, footer, note, text).
     void updateHeaderFooterActions();
+    /// Insert > Footnote / Endnote, with an automatic number or @p mark.
+    void insertNote(Notes::Kind kind, const QString &mark = {});
+    void showNoteDialog();
     void setTableContext(bool inTable);
     void setFocusMode(bool on);
     void goToPage(int page);
