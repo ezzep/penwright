@@ -39,7 +39,7 @@ bool isOn(LokDocument *doc, Area area);
 void setOn(LokDocument *doc, Area area, bool on);
 
 /// True while the cursor is in a header or footer (footnotes can't go there, so LibreOffice
-/// disables "Insert Footnote" exactly then). @p area, if given, gets which one.
+/// disables "Insert Footnote" then, and in notes, which this tells apart). @p area, if given, gets which one.
 bool cursorInHeaderFooter(LokDocument *doc, Area *area = nullptr);
 /// Moves the cursor into the header (footer) of the page it is on, turning it on first if needed.
 void edit(LokDocument *doc, Area area);
