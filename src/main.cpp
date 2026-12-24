@@ -4,6 +4,9 @@
 #include "lokengine.h"
 #include "languagetoolserver.h"
 #include "mainwindow.h"
+#ifdef HAVE_WEBENGINE
+#include "claudepanel.h"
+#endif
 #include "theme.h"
 #include "writingtools.h"
 
@@ -50,6 +53,9 @@ int main(int argc, char **argv)
         LokEngine::exitNow(rc);
     }
 
+#ifdef HAVE_WEBENGINE
+    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts); // the web engine asks for this
+#endif
     QApplication app(argc, argv);
 #ifdef Q_OS_WIN
     // Windows has no icon themes of its own: the installer brings Breeze in share\icons,
@@ -156,6 +162,9 @@ int main(int argc, char **argv)
     // static destructors, which crash once the engine is down.
     QApplication::closeAllWindows();
     QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+#ifdef HAVE_WEBENGINE
+    ClaudePanel::shutdown();
+#endif
     LokEngine::instance().shutdown();
     LanguageToolServer::instance().stop();
     fflush(nullptr);

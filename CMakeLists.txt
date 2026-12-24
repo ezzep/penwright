@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(penwright VERSION 0.9.1 LANGUAGES CXX)
+project(penwright VERSION 0.10.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,6 +7,13 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
 option(WITH_KF6 "Use KDE Frameworks 6 (configurable toolbars and shortcuts, KDE integration)" ON)
+# Qt WebEngine doesn't exist for MinGW, which the Windows build uses.
+if(WIN32)
+    set(PENWRIGHT_CLAUDE_DEFAULT OFF)
+else()
+    set(PENWRIGHT_CLAUDE_DEFAULT ON)
+endif()
+option(WITH_CLAUDE_PANEL "Claude side panel (needs Qt WebEngine)" ${PENWRIGHT_CLAUDE_DEFAULT})
 option(BUILD_TESTING "Build the engine smoke test" ON)
 set(LIBREOFFICE_PROGRAM_DIR "/usr/lib/libreoffice/program" CACHE PATH
     "Directory holding the LibreOffice program files (libmergedlo.so)")
@@ -86,6 +93,21 @@ target_compile_definitions(penwright_engine PUBLIC
 find_package(SQLite3 REQUIRED)
 target_link_libraries(penwright_engine PUBLIC Qt6::Core Qt6::Gui SQLite::SQLite3 ${CMAKE_DL_LIBS})
 
+# What only some builds of the window have. Everything that compiles mainwindow.cpp links this.
+add_library(penwright_panels INTERFACE)
+if(WITH_CLAUDE_PANEL)
+    find_package(Qt6 6.4 REQUIRED COMPONENTS WebEngineWidgets)
+    add_library(penwright_claude STATIC src/claudepanel.cpp)
+    target_include_directories(penwright_claude PUBLIC src)
+    target_link_libraries(penwright_claude PUBLIC Qt6::Widgets Qt6::WebEngineWidgets)
+    if(HAVE_KF6)
+        target_compile_definitions(penwright_claude PRIVATE HAVE_KF6=1)
+        target_link_libraries(penwright_claude PRIVATE KF6::I18n)
+    endif()
+    target_compile_definitions(penwright_panels INTERFACE HAVE_WEBENGINE=1)
+    target_link_libraries(penwright_panels INTERFACE penwright_claude)
+endif()
+
 add_executable(penwright
     src/main.cpp
     src/mainwindow.cpp
@@ -113,7 +135,7 @@ if(WIN32)
     target_sources(penwright PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/penwright.rc)
     set_target_properties(penwright PROPERTIES WIN32_EXECUTABLE ON)
 endif()
-target_link_libraries(penwright PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6)
+target_link_libraries(penwright PRIVATE penwright_engine penwright_panels Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6)
 if(HAVE_KF6)
     target_compile_definitions(penwright PRIVATE HAVE_KF6=1)
     target_link_libraries(penwright PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
@@ -184,7 +206,7 @@ if(BUILD_TESTING)
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
         src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/ribbonbar.cpp
         src/penwright.qrc)
-    target_link_libraries(typing PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
+    target_link_libraries(typing PRIVATE penwright_engine penwright_panels Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
         target_compile_definitions(typing PRIVATE HAVE_KF6=1)
         target_link_libraries(typing PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
@@ -196,7 +218,7 @@ if(BUILD_TESTING)
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
         src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/ribbonbar.cpp
         src/penwright.qrc)
-    target_link_libraries(find_print PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
+    target_link_libraries(find_print PRIVATE penwright_engine penwright_panels Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
         target_compile_definitions(find_print PRIVATE HAVE_KF6=1)
         target_link_libraries(find_print PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
@@ -208,7 +230,7 @@ if(BUILD_TESTING)
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
         src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/ribbonbar.cpp
         src/penwright.qrc)
-    target_link_libraries(header_footer PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
+    target_link_libraries(header_footer PRIVATE penwright_engine penwright_panels Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
         target_compile_definitions(header_footer PRIVATE HAVE_KF6=1)
         target_link_libraries(header_footer PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
@@ -220,13 +242,28 @@ if(BUILD_TESTING)
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
         src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/ribbonbar.cpp
         src/penwright.qrc)
-    target_link_libraries(notes PRIVATE penwright_engine Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
+    target_link_libraries(notes PRIVATE penwright_engine penwright_panels Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
         target_compile_definitions(notes PRIVATE HAVE_KF6=1)
         target_link_libraries(notes PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
     endif()
     add_test(NAME notes COMMAND notes)
     set_tests_properties(notes PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
+    if(WITH_CLAUDE_PANEL)
+    # Talks to a stand-in chat page on this computer. (CI runs as root, where Chromium has no sandbox.)
+    add_executable(claude_panel tests/claude_panel.cpp
+        src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
+        src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/ribbonbar.cpp
+        src/penwright.qrc)
+    target_link_libraries(claude_panel PRIVATE penwright_engine penwright_panels Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
+    if(HAVE_KF6)
+        target_compile_definitions(claude_panel PRIVATE HAVE_KF6=1)
+        target_link_libraries(claude_panel PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
+    endif()
+    add_test(NAME claude_panel COMMAND claude_panel)
+    set_tests_properties(claude_panel PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTWEBENGINE_DISABLE_SANDBOX=1" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
+    endif()
     add_executable(logos_catalog tests/logos_catalog.cpp src/logospanel.cpp)
     target_link_libraries(logos_catalog PRIVATE penwright_engine Qt6::Widgets Qt6::Test)
     if(HAVE_KF6)

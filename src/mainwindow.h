@@ -23,6 +23,7 @@ class FindReplaceBar;
 #include <QElapsedTimer>
 class InfoBox;
 class LogosPanel;
+class ClaudePanel;
 class LokDocument;
 class PickerButton;
 class QAction;
@@ -101,6 +102,8 @@ private:
     void showContextMenu(const QJsonArray &menu);
     void addWordToDictionary();
     void showThesaurus();
+    /// Puts the selected text into the Claude panel's chat box (opening the panel if needed).
+    void sendSelectionToClaude();
     void showWritingToolsSettings();
     void updateGrammarStatus();
     void applyTheme();
@@ -126,6 +129,8 @@ private:
     QDockWidget *m_outlineDock = nullptr;
     LogosPanel *m_logos = nullptr;
     QDockWidget *m_logosDock = nullptr;
+    ClaudePanel *m_claude = nullptr; // null in builds without Qt WebEngine
+    QDockWidget *m_claudeDock = nullptr;
     PickerButton *m_stylePicker = nullptr;
     PickerButton *m_fontPicker = nullptr;
     PickerButton *m_sizePicker = nullptr;

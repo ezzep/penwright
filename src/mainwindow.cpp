@@ -8,6 +8,9 @@
 #include "documentview.h"
 #include "infobox.h"
 #include "logospanel.h"
+#ifdef HAVE_WEBENGINE
+#include "claudepanel.h"
+#endif
 #include "languagetoolserver.h"
 #include "lokengine.h"
 #include "writingtools.h"
@@ -163,6 +166,18 @@ MainWindow::MainWindow(QWidget *parent)
         m_logos->setHorizontal(!floating && (area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea));
     });
 
+#ifdef HAVE_WEBENGINE
+    // Claude: starts on the left, where it gets the full height beside the page.
+    m_claude = new ClaudePanel(this);
+    m_claudeDock = new QDockWidget(i18n("Claude"), this);
+    m_claudeDock->setObjectName(QStringLiteral("claudeDock"));
+    m_claudeDock->setAllowedAreas(Qt::AllDockWidgetAreas);
+    m_claudeDock->setWidget(m_claude);
+    addDockWidget(Qt::LeftDockWidgetArea, m_claudeDock);
+    m_claudeDock->hide();
+    connect(m_claude, &ClaudePanel::sendSelectionRequested, this, &MainWindow::sendSelectionToClaude);
+#endif
+
     QAction *showInfo = m_infoDock->toggleViewAction();
     showInfo->setText(i18n("Show &InfoBox"));
     showInfo->setIcon(QIcon::fromTheme(QStringLiteral("document-properties")));
@@ -174,9 +189,17 @@ MainWindow::MainWindow(QWidget *parent)
     showLogos->setText(i18n("Show &Logos Library"));
     showLogos->setIcon(QIcon::fromTheme(QStringLiteral("bookmarks")));
     showLogos->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_L));
-    for (auto [name, action] : {std::pair{QStringLiteral("view_show_infobox"), showInfo},
-                                std::pair{QStringLiteral("view_show_outline"), showOutline},
-                                std::pair{QStringLiteral("view_show_logos"), showLogos}}) {
+    QList<std::pair<QString, QAction *>> panelActions{{QStringLiteral("view_show_infobox"), showInfo},
+                                                      {QStringLiteral("view_show_outline"), showOutline},
+                                                      {QStringLiteral("view_show_logos"), showLogos}};
+#ifdef HAVE_WEBENGINE
+    QAction *showClaude = m_claudeDock->toggleViewAction();
+    showClaude->setText(i18n("Show &Claude"));
+    showClaude->setIcon(QIcon::fromTheme(QStringLiteral("dialog-messages")));
+    showClaude->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_K));
+    panelActions.append({QStringLiteral("view_show_claude"), showClaude});
+#endif
+    for (const auto &[name, action] : std::as_const(panelActions)) {
 #ifdef HAVE_KF6
         actionCollection()->addAction(name, action);
         actionCollection()->setDefaultShortcut(action, action->shortcut());
@@ -226,6 +249,8 @@ void MainWindow::setupRibbon()
         {"view_show_infobox", i18n("InfoBox")},
         {"view_show_outline", i18n("Outline")},
         {"view_show_logos", i18n("Logos Library")},
+        {"view_show_claude", i18n("Claude")},
+        {"tools_send_to_claude", i18n("Send to Claude")},
         {"view_divider_tabs", i18n("Divider Tabs")},
         {"insert_page_number", i18n("Page Number")},
         {"insert_page_count", i18n("Page Count")},
@@ -496,6 +521,10 @@ void MainWindow::setupActions()
            QKeySequence(), ".uno:SpellOnline");
     addAction(QStringLiteral("tools_thesaurus"), i18n("&Thesaurus"), QStringLiteral("accessories-dictionary"),
               QKeySequence(Qt::SHIFT | Qt::Key_F7), [this] { showThesaurus(); });
+#ifdef HAVE_WEBENGINE
+    addAction(QStringLiteral("tools_send_to_claude"), i18n("Send Selection to &Claude"), QStringLiteral("document-send"),
+              QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_J), [this] { sendSelectionToClaude(); });
+#endif
     addAction(QStringLiteral("tools_writing_settings"), i18n("&Writing Tools Settings…"), QStringLiteral("configure"),
               QKeySequence(), [this] { showWritingToolsSettings(); });
 
@@ -1384,6 +1413,20 @@ void MainWindow::addWordToDictionary()
             statusBar()->showMessage(i18n("Added \"%1\" to the dictionary.", word), 3000);
     });
 }
+
+#ifdef HAVE_WEBENGINE
+void MainWindow::sendSelectionToClaude()
+{
+    const QString text = m_doc ? QString::fromUtf8(m_doc->selection("text/plain;charset=utf-8")) : QString();
+    if (text.trimmed().isEmpty()) {
+        statusBar()->showMessage(i18n("Select some text in the document first, then send it to Claude."), 5000);
+        return;
+    }
+    m_claudeDock->show();
+    m_claudeDock->raise();
+    m_claude->addToChat(text);
+}
+#endif
 
 void MainWindow::showThesaurus()
 {
