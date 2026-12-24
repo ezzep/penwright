@@ -12,6 +12,21 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
+Claude panel (0.10.0, Linux):
+
+- **View > Show Claude** (Ctrl+Shift+K) opens claude.ai in a panel beside the document, signed in
+  with your normal Claude account, so you can talk a topic through without leaving the page. Sign in
+  once and it stays signed in. It docks on the left, right, top or bottom, or floats.
+- **Send Selection** (in the panel, under Tools, or Ctrl+Shift+J) puts the text you have selected
+  into the chat box. Nothing is sent until you press Enter, and Penwright never gives Claude the
+  rest of the document.
+- Links in the chat open in your usual browser. While the chat has the focus, keys such as Ctrl+B
+  and Ctrl+Z belong to it and don't touch the document.
+- Google doesn't always allow its sign-in inside other programs. If it refuses, choose **Continue
+  with email** on Claude's sign-in page with the same address.
+- It needs Qt WebEngine, which the Windows build's compiler doesn't have, so Windows goes without
+  the panel for now. `-DWITH_CLAUDE_PANEL=OFF` leaves it out on Linux too.
+
 Toolbar styles (0.9.1):
 
 - **View > Toolbar Style** switches between **Classic SmartIcons** (the default) and a **Ribbon**.
@@ -235,6 +250,7 @@ runs fine while LibreOffice itself is open.
 | `src/convertdialog.*` | File > Convert Word Pro Files |
 | `src/logoscatalog.*` | Bible references, reading Logos's catalog.db, matching books, ref.ly links |
 | `src/logospanel.*` | The Logos Library panel |
+| `src/claudepanel.*` | The Claude panel: claude.ai in a dock, and Send Selection |
 | `src/findreplacebar.*` | The Find & Replace bar |
 | `src/documentprinter.*` | Print and Print Preview (PDF from the engine, CUPS, Poppler) |
 | `src/notes.*`, `src/notedialog.*` | Footnotes and endnotes, and the Footnote or Endnote dialog |

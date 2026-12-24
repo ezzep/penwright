@@ -57,11 +57,17 @@ RibbonBar::RibbonBar(const QHash<QString, QAction *> &actions, QWidget *parent)
                    i18n("Page"));
     m_tabs->addTab(makePage({
                        G{i18n("Proofing"), {S("tools_spell_auto"), S("tools_thesaurus")}, G::Large},
+#ifdef HAVE_WEBENGINE
+                       G{i18n("Claude"), {S("tools_send_to_claude")}, G::Large},
+#endif
                        G{i18n("Settings"), {S("tools_writing_settings")}, G::Large},
                    }),
                    i18n("Review"));
     m_tabs->addTab(makePage({
                        G{i18n("Show"), {S("view_show_infobox"), S("view_show_outline"), S("view_show_logos"),
+#ifdef HAVE_WEBENGINE
+                                        S("view_show_claude"),
+#endif
                                         S("view_divider_tabs")}, G::Large},
                        G{i18n("Zoom"), {S("view_zoom_in"), S("view_zoom_out"), S("|"), S("view_actual_size"),
                                         S("view_zoom_page_width")}, G::Medium},
