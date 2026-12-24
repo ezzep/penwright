@@ -2,7 +2,7 @@
 <!DOCTYPE gui SYSTEM "kpartgui.dtd">
 <!-- Menus and toolbars. KDE builds read this through KXmlGui (so toolbars and
      shortcuts can be changed in Settings); the plain Qt build reads it too. -->
-<gui name="penwright" version="13">
+<gui name="penwright" version="14">
   <MenuBar>
     <Menu name="file"><text>&amp;File</text>
       <Action name="file_new"/>
@@ -39,6 +39,7 @@
       <Action name="view_show_outline"/>
       <Action name="view_show_logos"/>
       <Action name="view_show_claude"/>
+      <Action name="view_show_review"/>
       <Action name="view_divider_tabs"/>
       <Action name="view_focus_mode"/>
       <Action name="view_smooth_typing"/>
@@ -116,6 +117,25 @@
       <Separator/>
       <Action name="tools_writing_settings"/>
     </Menu>
+    <Menu name="review"><text>&amp;Review</text>
+      <Action name="review_comment"/>
+      <Action name="review_comment_next"/>
+      <Action name="review_comment_previous"/>
+      <Action name="review_comments_delete"/>
+      <Separator/>
+      <Action name="review_track"/>
+      <Action name="review_show_marks"/>
+      <Separator/>
+      <Action name="review_change_next"/>
+      <Action name="review_change_previous"/>
+      <Action name="review_accept"/>
+      <Action name="review_reject"/>
+      <Action name="review_accept_all"/>
+      <Action name="review_reject_all"/>
+      <Separator/>
+      <Action name="view_show_review"/>
+      <Action name="review_author"/>
+    </Menu>
     <Menu name="table"><text>T&amp;able</text>
       <Action name="insert_table"/>
       <Separator/>
@@ -167,6 +187,8 @@
     <Separator/>
     <Action name="insert_table"/>
     <Action name="insert_image"/>
+    <Action name="review_comment"/>
+    <Action name="review_track"/>
     <Action name="table_insert_row_above"/>
     <Action name="table_insert_row_below"/>
     <Action name="table_insert_column_left"/>

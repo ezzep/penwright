@@ -269,6 +269,51 @@ void DocumentView::updateScrollBars()
     verticalScrollBar()->setPageStep(vp.height());
     verticalScrollBar()->setSingleStep(48);
     updateVisibleArea();
+    Q_EMIT viewChanged();
+}
+
+void DocumentView::setMarginWidget(QWidget *widget, int width)
+{
+    m_marginWidget = widget;
+    m_marginWidth = widget ? width : 0;
+    setViewportMargins(0, 0, m_marginWidth, 0); // resizes the viewport, which updates the scroll bars
+    placeMarginWidget();
+    if (widget)
+        widget->show();
+    updateScrollBars();
+    viewport()->update();
+}
+
+void DocumentView::placeMarginWidget()
+{
+    if (!m_marginWidget)
+        return;
+    const QRect page = viewport()->geometry();
+    m_marginWidget->setGeometry(page.right() + 1, page.top(), m_marginWidth, page.height());
+}
+
+bool DocumentView::pageFits() const
+{
+    return m_doc && m_doc->documentSize().width() * pixelsPerTwip() <= viewport()->width() + 1;
+}
+
+QBrush DocumentView::workspaceBrush() const
+{
+    return m_workspace.style() == Qt::NoBrush ? QBrush(palette().color(QPalette::Window).darker(115)) : m_workspace;
+}
+
+void DocumentView::setMarks(const QVector<Mark> &marks)
+{
+    m_marks = marks;
+    viewport()->update();
+}
+
+void DocumentView::showTwips(const QRect &twips)
+{
+    const QRectF r = twipsToView(twips);
+    const int margin = 24;
+    if (r.top() < margin || r.bottom() > viewport()->height() - margin)
+        verticalScrollBar()->setValue(verticalScrollBar()->value() + int(r.top()) - viewport()->height() / 3);
 }
 
 void DocumentView::updateVisibleArea()
@@ -311,10 +356,15 @@ void DocumentView::zoomOut()
 
 void DocumentView::zoomToPageWidth()
 {
+    setZoom(pageWidthZoom());
+}
+
+double DocumentView::pageWidthZoom() const
+{
     if (!m_doc || m_doc->documentSize().width() <= 0)
-        return;
+        return m_zoom;
     const double widthAtOne = m_doc->documentSize().width() * logicalDpiX() / 1440.0;
-    setZoom((viewport()->width() - 2 * PageMargin) / widthAtOne);
+    return (viewport()->width() - 2 * PageMargin) / widthAtOne;
 }
 
 void DocumentView::scrollToTwips(const QPoint &twips)
@@ -372,10 +422,7 @@ void DocumentView::refreshTiles()
 void DocumentView::paintEvent(QPaintEvent *event)
 {
     QPainter p(viewport());
-    if (m_workspace.style() == Qt::NoBrush)
-        p.fillRect(event->rect(), palette().color(QPalette::Window).darker(115));
-    else
-        p.fillRect(event->rect(), m_workspace);
+    p.fillRect(event->rect(), workspaceBrush());
     if (!m_doc)
         return;
 
@@ -415,6 +462,17 @@ void DocumentView::paintEvent(QPaintEvent *event)
         }
     }
 
+    // Commented text, and the line from the open comment's text to its card.
+    for (const Mark &mark : std::as_const(m_marks)) {
+        for (const QRect &r : mark.rects)
+            p.fillRect(twipsToView(r), mark.fill);
+        if (!mark.lineFrom.isNull()) {
+            const QRectF from = twipsToView(mark.lineFrom);
+            p.setPen(QPen(mark.line, 1, Qt::DashLine));
+            p.drawLine(QPointF(from.right(), from.bottom()), QPointF(viewport()->width(), from.bottom()));
+        }
+    }
+
     // Selection, then the text cursor, both drawn by us as LibreOfficeKit expects.
     if (!m_selection.isEmpty()) {
         QColor sel = palette().color(QPalette::Highlight);
@@ -444,6 +502,7 @@ void DocumentView::paintEvent(QPaintEvent *event)
 void DocumentView::resizeEvent(QResizeEvent *event)
 {
     QAbstractScrollArea::resizeEvent(event);
+    placeMarginWidget();
     updateScrollBars();
 }
 
@@ -451,6 +510,7 @@ void DocumentView::scrollContentsBy(int, int)
 {
     viewport()->update();
     updateVisibleArea();
+    Q_EMIT viewChanged();
 }
 
 void DocumentView::ensureCursorVisible()

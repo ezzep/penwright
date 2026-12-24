@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QImage>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QJsonValue>
 #include <QObject>
 #include <QPair>
@@ -41,6 +42,8 @@ public:
     void setVisibleArea(const QRect &twips);
     /// Switches between a light and a dark page on screen. Saved files are not affected.
     void setDarkPage(bool dark);
+    /// The name put on comments and tracked changes made from now on.
+    void setAuthor(const QString &name);
     /// Sends a UNO command. LibreOfficeKit normally queues it to run a moment later; with
     /// @p wait it runs before this returns, so the next call (e.g. selection()) sees its effect.
     /// Don't mix the two in one sequence: a waited command can overtake queued ones.
@@ -66,7 +69,9 @@ public:
     /// Values LibreOffice offers for a command, e.g. ".uno:CharFontName" (fonts and sizes)
     /// or ".uno:StyleApply" (style names). Returns the "commandValues" member.
     QJsonValue commandValues(const QByteArray &command) const;
-
+    /// The engine's whole answer, for commands that name their result differently
+    /// (".uno:ViewAnnotations" gives "comments", ".uno:AcceptTrackedChanges" gives "redlines").
+    QJsonObject commandObject(const QByteArray &command) const;
 
     /// For test output: this document's view id, the engine's current view, and the view count.
     QString viewDebug() const;
@@ -89,6 +94,8 @@ Q_SIGNALS:
     void searchNotFound(const QString &searchString);
     /// A search found @p count matches (1 for "find next", all of them for "find all").
     void searchFound(const QString &searchString, int count, bool all);
+    /// A comment or tracked change was added, removed or changed.
+    void reviewChanged();
 
 private:
     explicit LokDocument(lok::Document *doc);
@@ -97,6 +104,7 @@ private:
     /// Answers a LibreOffice dialog that would otherwise block the engine (see the .cpp).
     void answerDialog(const QByteArray &payload);
     void refreshSize();
+    void initialize();
 
     void markReady();
     /// Makes this document's view the engine's current one. LibreOffice sends commands to the
@@ -112,6 +120,7 @@ private:
     // LibreOffice drops UNO commands sent before the new view is up, so hold them until it is.
     bool m_ready = false;
     int m_viewId = -1;
+    QString m_author;
     QVector<QPair<QByteArray, QByteArray>> m_pendingUno;
     QHash<QString, QString> m_states;
     QRect m_cursor;

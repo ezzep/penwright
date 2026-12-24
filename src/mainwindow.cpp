@@ -19,6 +19,8 @@
 #include "notes.h"
 #include "pagenumberdialog.h"
 #include "pickerbutton.h"
+#include "review.h"
+#include "reviewmargin.h"
 #include "ribbonbar.h"
 #include "shortcutsdialog.h"
 #include "theme.h"
@@ -116,6 +118,7 @@ MainWindow::MainWindow(QWidget *parent)
     setAcceptDrops(true);
 
     m_view = new DocumentView(this);
+    m_review = new ReviewMargin(m_view);
     m_outline = new DocumentOutline(this);
     auto *central = new QWidget(this);
     auto *column = new QVBoxLayout(central);
@@ -255,6 +258,17 @@ void MainWindow::setupRibbon()
         {"insert_page_number", i18n("Page Number")},
         {"insert_page_count", i18n("Page Count")},
         {"insert_note_dialog", i18n("Note Options")},
+        {"view_show_review", i18n("Comments")},
+        {"review_comments_delete", i18n("Delete All")},
+        {"review_comment_next", i18n("Next")},
+        {"review_comment_previous", i18n("Previous")},
+        {"review_show_marks", i18n("Show in Text")},
+        {"review_change_next", i18n("Next")},
+        {"review_change_previous", i18n("Previous")},
+        {"review_accept", i18n("Accept")},
+        {"review_reject", i18n("Reject")},
+        {"review_accept_all", i18n("Accept All")},
+        {"review_reject_all", i18n("Reject All")},
     };
     for (const auto &[name, label] : labels) {
         if (QAction *a = m_actions.value(QString::fromLatin1(name)))
@@ -319,6 +333,7 @@ void MainWindow::compactSmartIcons()
 
 MainWindow::~MainWindow()
 {
+    m_review->setDocument(nullptr);
     m_view->setDocument(nullptr);
 }
 
@@ -550,6 +565,8 @@ void MainWindow::setupActions()
               QStringLiteral("configure-shortcuts"), QKeySequence(), [this] { ShortcutsDialog(m_actions, this).exec(); });
 #endif
 
+    setupReviewActions();
+
     QAction *smooth = addAction(QStringLiteral("view_smooth_typing"), i18n("Smooth &Typing"), QString(),
                                 QKeySequence(), [] {});
     smooth->setCheckable(true);
@@ -583,6 +600,116 @@ void MainWindow::setupActions()
     QWidget::addAction(leaveFocus);
     connect(leaveFocus, &QAction::triggered, focus, [focus] { focus->setChecked(false); });
     connect(focus, &QAction::toggled, leaveFocus, &QAction::setEnabled);
+}
+
+void MainWindow::setupReviewActions()
+{
+    QAction *comment = addAction(QStringLiteral("review_comment"), i18n("&Comment"), QStringLiteral("edit-comment"),
+                                 QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_C), [this] {
+        // Writing one needs the strip.
+        m_actions.value(QStringLiteral("view_show_review"))->setChecked(true);
+        m_review->startComment();
+    });
+    comment->setToolTip(i18n("Comment on the selected text"));
+    m_unoActions.insert(QStringLiteral(".uno:InsertAnnotation"), comment); // disabled where comments can't go
+    addAction(QStringLiteral("review_comment_next"), i18n("Ne&xt Comment"), QStringLiteral("go-down"), QKeySequence(),
+              [this] { m_actions.value(QStringLiteral("view_show_review"))->setChecked(true); m_review->stepComment(true); });
+    addAction(QStringLiteral("review_comment_previous"), i18n("Pre&vious Comment"), QStringLiteral("go-up"), QKeySequence(),
+              [this] { m_actions.value(QStringLiteral("view_show_review"))->setChecked(true); m_review->stepComment(false); });
+    addAction(QStringLiteral("review_comments_delete"), i18n("&Delete All Comments"), QStringLiteral("delete-comment"), QKeySequence(),
+              [this] {
+        m_review->cancelDraft();
+        Review::deleteAllComments(m_doc.get());
+        statusBar()->showMessage(i18n("All comments deleted. Undo brings them back."), 5000);
+        m_view->setFocus();
+    });
+
+    QAction *track = addAction(QStringLiteral("review_track"), i18n("&Track Changes"), QStringLiteral("document-edit"),
+                               QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E), [] {});
+    track->setCheckable(true);
+    track->setToolTip(i18n("Mark everything you add, delete or format from now on"));
+    connect(track, &QAction::triggered, this, [this](bool on) { Review::setTracking(m_doc.get(), on); });
+    m_unoActions.insert(QStringLiteral(".uno:TrackChanges"), track); // follows the document's own setting
+    QAction *marks = addAction(QStringLiteral("review_show_marks"), i18n("&Show Changes in Text"), QStringLiteral("view-visible"),
+                               QKeySequence(), [] {});
+    marks->setCheckable(true);
+    marks->setChecked(true);
+    marks->setToolTip(i18n("Off shows the text as it would be with every change accepted"));
+    connect(marks, &QAction::triggered, this, [this](bool on) { Review::setChangesShown(m_doc.get(), on); });
+    m_unoActions.insert(QStringLiteral(".uno:ShowTrackedChanges"), marks);
+    addAction(QStringLiteral("review_change_next"), i18n("&Next Change"), QStringLiteral("go-next"), QKeySequence(),
+              [this] { m_review->stepChange(true); });
+    addAction(QStringLiteral("review_change_previous"), i18n("&Previous Change"), QStringLiteral("go-previous"), QKeySequence(),
+              [this] { m_review->stepChange(false); });
+    addAction(QStringLiteral("review_accept"), i18n("&Accept Change"), QStringLiteral("dialog-ok-apply"), QKeySequence(),
+              [this] { decideChange(true); });
+    addAction(QStringLiteral("review_reject"), i18n("&Reject Change"), QStringLiteral("dialog-cancel"), QKeySequence(),
+              [this] { decideChange(false); });
+    addAction(QStringLiteral("review_accept_all"), i18n("Accept A&ll Changes"), QStringLiteral("dialog-ok"), QKeySequence(),
+              [this] { decideAllChanges(true); });
+    addAction(QStringLiteral("review_reject_all"), i18n("Re&ject All Changes"), QStringLiteral("edit-clear-all"), QKeySequence(),
+              [this] { decideAllChanges(false); });
+    addAction(QStringLiteral("review_author"), i18n("&Your Name…"), QStringLiteral("user-identity"), QKeySequence(),
+              [this] { chooseAuthorName(); });
+
+    QAction *show = addAction(QStringLiteral("view_show_review"), i18n("Show Co&mments and Changes"), QStringLiteral("view-list-details"),
+                              QKeySequence(), [] {});
+    show->setCheckable(true);
+    show->setToolTip(i18n("The strip beside the page with a card for each comment and change"));
+    show->setChecked(QSettings().value(QStringLiteral("Review/showMargin"), true).toBool());
+    m_review->setShown(show->isChecked());
+    connect(show, &QAction::toggled, this, [this](bool on) {
+        m_review->setShown(on);
+        QSettings().setValue(QStringLiteral("Review/showMargin"), on);
+    });
+    connect(m_review, &ReviewMargin::countsChanged, this, &MainWindow::updateReviewActions);
+    updateReviewActions();
+}
+
+void MainWindow::updateReviewActions()
+{
+    for (const char *name : {"review_comment_next", "review_comment_previous", "review_comments_delete"})
+        m_actions.value(QLatin1String(name))->setEnabled(m_review->commentCount() > 0);
+    for (const char *name : {"review_change_next", "review_change_previous", "review_accept", "review_reject",
+                             "review_accept_all", "review_reject_all"})
+        m_actions.value(QLatin1String(name))->setEnabled(m_review->changeCount() > 0);
+}
+
+void MainWindow::decideChange(bool accept)
+{
+    if (!m_doc)
+        return;
+    m_review->commitDraft();
+    m_doc->uno(accept ? QByteArrayLiteral(".uno:AcceptTrackedChangeToNext") : QByteArrayLiteral(".uno:RejectTrackedChangeToNext"), {}, true);
+    m_view->setFocus();
+}
+
+void MainWindow::decideAllChanges(bool accept)
+{
+    if (!m_doc)
+        return;
+    m_review->commitDraft();
+    m_doc->uno(accept ? QByteArrayLiteral(".uno:AcceptAllTrackedChanges") : QByteArrayLiteral(".uno:RejectAllTrackedChanges"), {}, true);
+    statusBar()->showMessage(accept ? i18n("All changes accepted. Undo brings the marks back.")
+                                    : i18n("All changes rejected. Undo brings them back."), 5000);
+    m_view->setFocus();
+}
+
+void MainWindow::chooseAuthorName()
+{
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, i18n("Your Name"),
+                                               i18n("The name on your comments and tracked changes.\n"
+                                                    "It is saved in the documents you write them in."),
+                                               QLineEdit::Normal, Review::authorName(), &ok);
+    if (!ok)
+        return;
+    Review::setAuthorName(name);
+    for (QWidget *w : QApplication::topLevelWidgets()) {
+        auto *window = qobject_cast<MainWindow *>(w);
+        if (window && window->m_doc)
+            window->m_doc->setAuthor(Review::authorName());
+    }
 }
 
 void MainWindow::applyTheme()
@@ -665,6 +792,11 @@ void MainWindow::setupStatusBar()
     });
 
     m_wordsLabel = new QLabel(this);
+    m_trackingLabel = new QLabel(i18n("Tracking changes"), this);
+    m_trackingLabel->setObjectName(QStringLiteral("trackingLabel"));
+    m_trackingLabel->setContentsMargins(6, 0, 6, 0);
+    m_trackingLabel->setToolTip(i18n("What you add, delete or format is being marked (Review > Track Changes)"));
+    m_trackingLabel->hide();
     m_zoomLabel = new QLabel(this);
     m_zoomLabel->setMinimumWidth(QFontMetrics(m_zoomLabel->font()).horizontalAdvance(QStringLiteral("600%")) + 6);
     m_zoomLabel->setAlignment(Qt::AlignCenter);
@@ -690,6 +822,7 @@ void MainWindow::setupStatusBar()
     connect(m_zoomSlider, &QSlider::valueChanged, this, [this](int v) { m_view->setZoom(std::exp(v / 100.0)); });
     m_grammarLabel = new QLabel(this);
     m_grammarLabel->setContentsMargins(6, 0, 6, 0);
+    statusBar()->addPermanentWidget(m_trackingLabel);
     statusBar()->addPermanentWidget(m_grammarLabel);
     connect(&LanguageToolServer::instance(), &LanguageToolServer::statusChanged, this, &MainWindow::updateGrammarStatus);
     updateGrammarStatus();
@@ -748,6 +881,7 @@ bool MainWindow::load(const QString &path)
     m_outline->setDocument(nullptr);
     m_logos->setDocument(nullptr);
     m_findBar->setDocument(nullptr);
+    m_review->setDocument(nullptr);
     m_doc = std::move(doc);
     m_view->setDocument(m_doc.get());
     connect(m_doc.get(), &LokDocument::stateChanged, this, &MainWindow::onStateChanged);
@@ -769,6 +903,11 @@ bool MainWindow::load(const QString &path)
     m_outline->setDocument(m_doc.get());
     m_logos->setDocument(m_doc.get());
     m_findBar->setDocument(m_doc.get());
+    m_review->setDocument(m_doc.get());
+    m_trackingLabel->hide();
+    m_actions.value(QStringLiteral("review_track"))->setChecked(false);
+    m_actions.value(QStringLiteral("review_show_marks"))->setChecked(true);
+    updateReviewActions();
     setProperty("sourcePath", path.isEmpty() ? QString() : QFileInfo(path).absoluteFilePath());
     setProperty("readOnly", readOnly);
     if (readOnly)
@@ -819,6 +958,9 @@ void MainWindow::onStateChanged(const QString &command, const QString &value)
     } else if (command == QLatin1String(".uno:FontHeight")) {
         m_sizePicker->setCurrent(value == QLatin1String("0") ? QString() : value + QStringLiteral(" pt"));
     }
+
+    if (command == QLatin1String(".uno:TrackChanges"))
+        m_trackingLabel->setVisible(value == QLatin1String("true"));
 
     if (QAction *action = m_unoActions.value(command)) {
         if (value == QLatin1String("disabled")) {
@@ -1097,6 +1239,7 @@ bool MainWindow::writeTo(const QString &path, const QString &format, bool takeOw
 {
     if (!m_doc)
         return false;
+    m_review->commitDraft(); // a comment still being typed belongs in the file too
     QString error;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     const bool ok = m_doc->saveAs(path, format, takeOwnership, &error);
@@ -1264,6 +1407,8 @@ void MainWindow::showFindReplace(bool replace)
 
 bool MainWindow::maybeSave()
 {
+    if (m_review->commitDraft())
+        m_modified = true; // the engine's own report comes a moment later
     if (!m_doc || !m_modified)
         return true;
     const auto answer = QMessageBox::warning(this, i18n("Unsaved Changes"),
@@ -1392,6 +1537,10 @@ void MainWindow::showContextMenu(const QJsonArray &raw)
                 before = i + 1 < actions.size() ? actions[i + 1] : nullptr;
         }
         popup.insertAction(before, add);
+    }
+    if (QAction *comment = m_actions.value(QStringLiteral("review_comment")); comment->isEnabled()) {
+        popup.addSeparator();
+        popup.addAction(comment);
     }
     popup.exec(m_view->viewport()->mapToGlobal(m_view->lastContextPos()));
 }

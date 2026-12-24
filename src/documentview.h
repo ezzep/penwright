@@ -29,6 +29,8 @@ public:
     void zoomIn();
     void zoomOut();
     void zoomToPageWidth();
+    /// The zoom at which the page just fills the width of the view.
+    double pageWidthZoom() const;
     /// Scrolls so the document point @p twips is at the top of the view.
     void scrollToTwips(const QPoint &twips);
     /// The next time the cursor moves, scroll it near the top of the view (after a jump).
@@ -48,10 +50,34 @@ public:
     void setSmoothTyping(bool on);
     /// The cursor as it is drawn right now (mid-glide while animating), in document twips.
     QRectF shownCursor() const;
+    /// Where a document rectangle is on screen, in viewport pixels.
+    QRectF twipsToView(const QRect &twips) const;
+    /// Scrolls so that @p twips is comfortably in view; does nothing if it already is.
+    void showTwips(const QRect &twips);
+
+    /// Puts @p widget in a strip of @p width pixels right of the page, beside the scroll bar.
+    /// Null takes the strip away. The widget must be a child of this view.
+    void setMarginWidget(QWidget *widget, int width);
+    /// True if the whole width of the page is visible.
+    bool pageFits() const;
+    QBrush workspaceBrush() const;
+
+    /// Highlights drawn over the page: the text a comment is about, and a line from there
+    /// to the strip on the right for the comment that is open.
+    struct Mark {
+        QVector<QRect> rects; // twips
+        QColor fill;
+        QRect lineFrom; // twips; null for no line
+        QColor line;
+    };
+    void setMarks(const QVector<Mark> &marks);
+
     bool isGliding() const { return m_glide.state() == QAbstractAnimation::Running; }
 
 Q_SIGNALS:
     void zoomChanged(double zoom);
+    /// The page moved on screen: scrolled, zoomed or resized.
+    void viewChanged();
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -74,9 +100,9 @@ private:
     double pixelsPerTwip() const;
     /// Left edge of the document in viewport pixels, centering it when narrower than the view.
     int documentOffsetX() const;
-    QRectF twipsToView(const QRect &twips) const;
     QPoint viewToTwips(const QPointF &pos) const;
     void updateScrollBars();
+    void placeMarginWidget();
     /// Tells the engine what is on screen; Writer spell-checks the visible part first.
     void updateVisibleArea();
     void invalidateTwips(const QRect &twips);
@@ -106,6 +132,9 @@ private:
     QElapsedTimer m_lastRelease;
     QPoint m_lastContextPos;
     QBrush m_workspace;
+    QWidget *m_marginWidget = nullptr;
+    int m_marginWidth = 0;
+    QVector<Mark> m_marks;
 
     // Smooth typing.
     bool m_smooth = true;
