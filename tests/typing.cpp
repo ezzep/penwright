@@ -5,10 +5,15 @@
 #include "lokdocument.h"
 #include "lokengine.h"
 #include "mainwindow.h"
+#include "ribbonbar.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QTest>
 #include <QSet>
+#include <QSettings>
+#include <QTabWidget>
+#include <QToolBar>
 #include <QTimer>
 #include <cstdio>
 #include <cstdlib>
@@ -112,6 +117,60 @@ private Q_SLOTS:
         probe.stop();
         QVERIFY(!glidedOff);
         QVERIFY(view->shownCursor().x() > end.x());
+    }
+
+    // View > Toolbar Style: the compact SmartIcon row or the ribbon, switched live and remembered.
+    void toolbarStyleSwitches()
+    {
+        QSettings().remove(QStringLiteral("Appearance/toolbarStyle"));
+        MainWindow window;
+        QVERIFY(window.load(QString()));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *smartIcons = window.findChild<QToolBar *>(QStringLiteral("mainToolBar"));
+        auto *ribbonBar = window.findChild<QToolBar *>(QStringLiteral("ribbonToolBar"));
+        auto *ribbon = window.findChild<RibbonBar *>();
+        QVERIFY(smartIcons && ribbonBar && ribbon);
+        QVERIFY(smartIcons->isVisible()); // classic is the default
+        QVERIFY(!ribbonBar->isVisible());
+        QCOMPARE(smartIcons->toolButtonStyle(), Qt::ToolButtonIconOnly);
+#ifndef Q_OS_WIN
+        QCOMPARE(smartIcons->iconSize(), QSize(16, 16));
+#endif
+        auto *toRibbon = window.findChild<QAction *>(QStringLiteral("view_toolbar_ribbon"));
+        auto *toClassic = window.findChild<QAction *>(QStringLiteral("view_toolbar_classic"));
+        QVERIFY(toRibbon && toClassic);
+        QVERIFY(toClassic->isChecked());
+
+        toRibbon->trigger();
+        QVERIFY(ribbonBar->isVisible());
+        QVERIFY(!smartIcons->isVisible());
+        QCOMPARE(QSettings().value(QStringLiteral("Appearance/toolbarStyle")).toString(), QStringLiteral("ribbon"));
+        // Home, Insert, Page, Review, View; Table only while the cursor is in a table.
+        QCOMPARE(ribbon->tabs()->count(), 6);
+        QVERIFY(!ribbon->tabs()->isTabVisible(5));
+        // Every everyday command has a ribbon button, footnotes included.
+        for (const char *name : {"file_save", "format_bold", "insert_table", "insert_footnote", "insert_endnote",
+                                 "page_numbers", "view_show_logos"}) {
+            bool found = false;
+            for (QToolBar *row : ribbon->findChildren<QToolBar *>())
+                found |= row->actions().contains(window.findChild<QAction *>(QString::fromLatin1(name)));
+            QVERIFY2(found, name);
+        }
+
+        {
+            MainWindow second; // a new window opens in the remembered style
+            QVERIFY(second.load(QString()));
+            second.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&second));
+            QVERIFY(second.findChild<QToolBar *>(QStringLiteral("ribbonToolBar"))->isVisible());
+            QVERIFY(!second.findChild<QToolBar *>(QStringLiteral("mainToolBar"))->isVisible());
+        }
+
+        toClassic->trigger();
+        QVERIFY(smartIcons->isVisible());
+        QVERIFY(!ribbonBar->isVisible());
+        QCOMPARE(QSettings().value(QStringLiteral("Appearance/toolbarStyle")).toString(), QStringLiteral("classic"));
     }
 };
 

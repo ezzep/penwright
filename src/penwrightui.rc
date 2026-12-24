@@ -2,7 +2,7 @@
 <!DOCTYPE gui SYSTEM "kpartgui.dtd">
 <!-- Menus and toolbars. KDE builds read this through KXmlGui (so toolbars and
      shortcuts can be changed in Settings); the plain Qt build reads it too. -->
-<gui name="penwright" version="11">
+<gui name="penwright" version="12">
   <MenuBar>
     <Menu name="file"><text>&amp;File</text>
       <Action name="file_new"/>
@@ -47,6 +47,10 @@
       <Action name="view_actual_size"/>
       <Action name="view_zoom_page_width"/>
       <Separator/>
+      <Menu name="view_toolbar_style"><text>Tool&amp;bar Style</text>
+        <Action name="view_toolbar_classic"/>
+        <Action name="view_toolbar_ribbon"/>
+      </Menu>
       <Menu name="view_theme"><text>&amp;Theme</text>
         <Action name="theme_classic"/>
         <Action name="theme_blue"/>
@@ -126,7 +130,10 @@
       <Action name="options_configure_keybinding"/>
     </Menu>
   </MenuBar>
-  <ToolBar name="mainToolBar" noMerge="1"><text>Main Toolbar</text>
+  <!-- Classic style: small icons without labels, like Word Pro's SmartIcons, so both bars fit in one
+       short row. KDE would otherwise put text beside the main toolbar's icons. View > Toolbar Style
+       switches to the ribbon instead. -->
+  <ToolBar name="mainToolBar" noMerge="1" iconText="icononly" iconSize="16"><text>Main Toolbar</text>
     <Action name="file_new"/>
     <Action name="file_open"/>
     <Action name="file_save"/>
@@ -141,7 +148,7 @@
     <Action name="view_focus_mode"/>
   </ToolBar>
   <!-- SmartIcons: formatting always, table tools only while the cursor is in a table. -->
-  <ToolBar name="contextToolBar" noMerge="1"><text>SmartIcons</text>
+  <ToolBar name="contextToolBar" noMerge="1" iconText="icononly" iconSize="16"><text>SmartIcons</text>
     <Action name="format_bold"/>
     <Action name="format_italic"/>
     <Action name="format_underline"/>

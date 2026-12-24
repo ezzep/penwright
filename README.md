@@ -12,6 +12,14 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
+Toolbar styles (0.9.1):
+
+- **View > Toolbar Style** switches between **Classic SmartIcons** (the default) and a **Ribbon**.
+  Classic is one short row of small, unlabeled icons like Word Pro's SmartIcons; on KDE it no
+  longer puts text beside the main toolbar's icons. The Ribbon has Home, Insert, Page, Review and
+  View tabs (with Footnote and Endnote on the Insert tab) of labeled button groups, plus a Table tab while the cursor is in a table. The menus
+  stay in both styles, and the choice is remembered.
+
 Footnotes and endnotes (0.9.0):
 
 - **Insert > Footnote** (Ctrl+Alt+F) puts a numbered note mark at the cursor and takes you to

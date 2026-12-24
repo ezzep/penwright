@@ -16,6 +16,7 @@
 #include "notes.h"
 #include "pagenumberdialog.h"
 #include "pickerbutton.h"
+#include "ribbonbar.h"
 #include "shortcutsdialog.h"
 #include "theme.h"
 #include <QActionGroup>
@@ -209,8 +210,86 @@ MainWindow::MainWindow(QWidget *parent)
                                && (area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea));
     }
 
+    setupRibbon();
+
     connect(&Theme::instance(), &Theme::changed, this, &MainWindow::applyTheme);
     applyTheme();
+}
+
+void MainWindow::setupRibbon()
+{
+    // Shorter labels for the ribbon's buttons; menus keep the full text.
+    const std::pair<const char *, QString> labels[] = {
+        {"page_first_different", i18n("Title Page")},
+        {"tools_spell_auto", i18n("Check Spelling")},
+        {"tools_writing_settings", i18n("Writing Tools")},
+        {"view_show_infobox", i18n("InfoBox")},
+        {"view_show_outline", i18n("Outline")},
+        {"view_show_logos", i18n("Logos Library")},
+        {"view_divider_tabs", i18n("Divider Tabs")},
+        {"insert_page_number", i18n("Page Number")},
+        {"insert_page_count", i18n("Page Count")},
+        {"insert_note_dialog", i18n("Note Options")},
+    };
+    for (const auto &[name, label] : labels) {
+        if (QAction *a = m_actions.value(QString::fromLatin1(name)))
+            a->setIconText(label);
+    }
+    // The ribbon's big buttons need an icon each.
+    const std::pair<const char *, const char *> icons[] = {
+        {"page_header", "align-vertical-top"},       {"page_footer", "align-vertical-bottom"},
+        {"page_first_different", "view-pages-single"}, {"insert_page_number", "draw-number"},
+        {"insert_page_count", "document-multiple"},  {"view_smooth_typing", "smooth"},
+        {"insert_note_dialog", "configure"},
+    };
+    for (const auto &[name, icon] : icons) {
+        if (QAction *a = m_actions.value(QString::fromLatin1(name)); a && a->icon().isNull())
+            a->setIcon(QIcon::fromTheme(QString::fromLatin1(icon)));
+    }
+
+    compactSmartIcons();
+    m_ribbon = new RibbonBar(m_actions, this);
+    m_ribbonBar = new QToolBar(i18n("Ribbon"), this);
+    m_ribbonBar->setObjectName(QStringLiteral("ribbonToolBar"));
+    m_ribbonBar->setMovable(false);
+    m_ribbonBar->setFloatable(false);
+    m_ribbonBar->setAllowedAreas(Qt::TopToolBarArea);
+    m_ribbonBar->addWidget(m_ribbon);
+    addToolBarBreak(Qt::TopToolBarArea);
+    addToolBar(Qt::TopToolBarArea, m_ribbonBar);
+    m_ribbon->showTableTab(m_inTable);
+    setToolbarStyle(QSettings().value(QStringLiteral("Appearance/toolbarStyle")).toString() == QLatin1String("ribbon"));
+}
+
+// Classic: the compact SmartIcon rows. Ribbon: tabs of labeled button groups.
+void MainWindow::setToolbarStyle(bool ribbon)
+{
+    if (QAction *a = m_actions.value(ribbon ? QStringLiteral("view_toolbar_ribbon") : QStringLiteral("view_toolbar_classic")))
+        a->setChecked(true);
+    if (!m_ribbonBar)
+        return;
+    QSettings().setValue(QStringLiteral("Appearance/toolbarStyle"), ribbon ? QStringLiteral("ribbon") : QStringLiteral("classic"));
+    if (m_focus.active) { // applied when focus mode ends
+        for (QToolBar *bar : findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
+            m_focus.visible.insert(bar, (bar == m_ribbonBar) == ribbon);
+        return;
+    }
+    for (QToolBar *bar : findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
+        bar->setVisible((bar == m_ribbonBar) == ribbon);
+}
+
+// The SmartIcons are small and unlabeled, like Word Pro's. KDE's main toolbar would otherwise follow
+// the desktop's "text beside icons" setting, which the rc file's iconText alone doesn't override.
+void MainWindow::compactSmartIcons()
+{
+#ifndef Q_OS_WIN // Windows keeps the style's larger SmartIcons
+    for (const char *name : {"mainToolBar", "contextToolBar"}) {
+        if (auto *bar = findChild<QToolBar *>(QString::fromLatin1(name), Qt::FindDirectChildrenOnly)) {
+            bar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+            bar->setIconSize(QSize(16, 16));
+        }
+    }
+#endif
 }
 
 MainWindow::~MainWindow()
@@ -452,6 +531,17 @@ void MainWindow::setupActions()
         m_view->setSmoothTyping(on);
         QSettings().setValue(QStringLiteral("Editing/smoothTyping"), on);
     });
+
+    auto *toolbarStyles = new QActionGroup(this);
+    for (bool ribbon : {false, true}) {
+        QAction *a = addAction(ribbon ? QStringLiteral("view_toolbar_ribbon") : QStringLiteral("view_toolbar_classic"),
+                               ribbon ? i18n("&Ribbon") : i18n("&Classic SmartIcons"), QString(), QKeySequence(),
+                               [this, ribbon] { setToolbarStyle(ribbon); });
+        a->setCheckable(true);
+        a->setToolTip(ribbon ? i18n("Tabs of labeled buttons grouped by task")
+                             : i18n("One compact row of small icons, like Word Pro"));
+        toolbarStyles->addAction(a);
+    }
 
     QAction *focus = addAction(QStringLiteral("view_focus_mode"), i18n("&Focus Mode"), QStringLiteral("view-fullscreen"),
                                QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F), [] {});
@@ -728,6 +818,8 @@ void MainWindow::setTableContext(bool inTable)
         a->setVisible(inTable);
     if (m_infoBox)
         m_infoBox->showTableTab(inTable);
+    if (m_ribbon)
+        m_ribbon->showTableTab(inTable);
 }
 
 void MainWindow::insertTable()
