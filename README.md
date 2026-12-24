@@ -12,6 +12,24 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
+Comments and tracked changes (0.11.0):
+
+- **Review > Comment** (Ctrl+Alt+C, also on the toolbar and in the right-click menu) puts a note
+  beside the page about the selected text. Press Ctrl+Enter or click back in the document to save
+  it, Esc to drop it. Click a card to reply, resolve, edit or delete.
+- **Review > Track Changes** (Ctrl+Shift+E) marks everything added, deleted or formatted from then
+  on, in a color for each writer, and the status bar says **Tracking changes**. Each change has a
+  card with accept and reject buttons; **Next Change**, **Accept All** and the rest are in the menu.
+  **Show Changes in Text** hides the marks to read the text as it would be with all of them accepted.
+- The strip of cards appears only when a document has comments or changes, and makes the page a
+  little smaller if there isn't room for both. **View > Show Comments and Changes** hides it.
+- Both are saved in .odt and .docx files, and Undo works on all of it. Comments never count as
+  tracked changes. Comments don't print; the marks of tracked changes do unless they're hidden.
+- **Review > Your Name** sets the name on them (your account's name to begin with). It is saved in
+  the documents you write them in.
+- LibreOffice picks the writers' colors, and some of them are hard to read on the Dark theme's page.
+  It also shortens long passages on the change cards.
+
 Claude panel (0.10.0, Linux):
 
 - **View > Show Claude** (Ctrl+Shift+K) opens claude.ai in a panel beside the document, signed in
@@ -254,6 +272,7 @@ runs fine while LibreOffice itself is open.
 | `src/findreplacebar.*` | The Find & Replace bar |
 | `src/documentprinter.*` | Print and Print Preview (PDF from the engine, CUPS, Poppler) |
 | `src/notes.*`, `src/notedialog.*` | Footnotes and endnotes, and the Footnote or Endnote dialog |
+| `src/review.*`, `src/reviewmargin.*` | Comments and tracked changes, and the cards beside the page |
 | `src/mainwindow.*` | Window, actions, status bar, focus mode, open and save |
 | `src/penwrightui.rc` | Menus and toolbar, shared by the KDE and plain Qt builds |
 | `tests/engine_smoke.cpp` | Opens, types, formats, renders, saves and reopens documents |
@@ -262,6 +281,7 @@ runs fine while LibreOffice itself is open.
 | `tests/themes.cpp` | Profile settings, the themes and dark pages |
 | `tests/find_print.cpp` | Find & Replace in the real window, printing and the print options |
 | `tests/notes.cpp` | Footnotes and endnotes in the real window, checked in PDF exports and saved files |
+| `tests/review.cpp` | Comments and tracked changes in the real window and in saved files |
 | `tests/logos_catalog.cpp` | References, catalog reading and matching (with a stand-in catalog), the panel |
 | `data/hunspell/` | SCOWL en_US-large dictionary (see its README for the license) |
 | `data/wordlists/biblical-en.txt` | The biblical word list |

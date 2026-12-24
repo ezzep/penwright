@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "lokdocument.h"
 #include "lokengine.h"
+#include "review.h"
 #include "unoargs.h"
 
 #include <LibreOfficeKit/LibreOfficeKitEnums.h>
@@ -117,13 +118,30 @@ std::unique_ptr<LokDocument> LokDocument::open(const QString &path, QString *err
 LokDocument::LokDocument(lok::Document *doc)
     : m_doc(doc)
 {
-    m_doc->initializeForRendering(R"({".uno:SpellOnline":{"type":"boolean","value":"true"}})");
+    m_author = Review::authorName();
+    initialize();
     m_viewId = m_doc->getView();
     m_bgra = m_doc->getTileMode() == LOK_TILEMODE_BGRA;
     m_doc->registerCallback(&LokDocument::callback, this);
     refreshSize();
     // Should the engine never say it's ready, don't hold commands forever.
     QTimer::singleShot(3000, this, &LokDocument::markReady);
+}
+
+void LokDocument::initialize()
+{
+    m_doc->initializeForRendering(UnoArgs::build({UnoArgs::boolean(QStringLiteral(".uno:SpellOnline"), true),
+                                                  UnoArgs::string(QStringLiteral(".uno:Author"), m_author)})
+                                      .constData());
+}
+
+void LokDocument::setAuthor(const QString &name)
+{
+    if (name == m_author)
+        return;
+    m_author = name;
+    activate();
+    initialize(); // the engine only takes the name here; the other settings stay as they were
 }
 
 LokDocument::~LokDocument()
@@ -273,13 +291,18 @@ QVector<QRect> LokDocument::pageRects() const
 
 QJsonValue LokDocument::commandValues(const QByteArray &command) const
 {
+    return commandObject(command).value(QStringLiteral("commandValues"));
+}
+
+QJsonObject LokDocument::commandObject(const QByteArray &command) const
+{
     activate();
     char *values = m_doc->getCommandValues(command.constData());
     if (!values)
         return {};
     const QJsonObject obj = QJsonDocument::fromJson(QByteArray(values)).object();
     free(values);
-    return obj.value(QStringLiteral("commandValues"));
+    return obj;
 }
 
 QByteArray LokDocument::selection(const QByteArray &mimeType) const
@@ -447,6 +470,11 @@ void LokDocument::handleCallback(int type, const QByteArray &payload)
                            all.toBool() || all.toString() == QLatin1String("true"));
         break;
     }
+    case LOK_CALLBACK_COMMENT:
+    case LOK_CALLBACK_REDLINE_TABLE_SIZE_CHANGED:
+    case LOK_CALLBACK_REDLINE_TABLE_ENTRY_MODIFIED:
+        Q_EMIT reviewChanged();
+        break;
     case LOK_CALLBACK_CONTEXT_CHANGED: {
         const QJsonObject obj = QJsonDocument::fromJson(payload).object();
         Q_EMIT contextChanged(obj.value(QStringLiteral("context")).toString());

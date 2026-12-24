@@ -34,6 +34,7 @@ class QLabel;
 class QSlider;
 class QToolBar;
 class RibbonBar;
+class ReviewMargin;
 
 class MainWindow : public MainWindowBase
 {
@@ -97,6 +98,13 @@ private:
     void insertNote(Notes::Kind kind, const QString &mark = {});
     void showNoteDialog();
     void setTableContext(bool inTable);
+    void setupReviewActions();
+    /// Enables the review actions that have something to act on.
+    void updateReviewActions();
+    /// Accepts or rejects the change at the cursor (or in the selection) and goes to the next one.
+    void decideChange(bool accept);
+    void decideAllChanges(bool accept);
+    void chooseAuthorName();
     void setFocusMode(bool on);
     void goToPage(int page);
     void showContextMenu(const QJsonArray &menu);
@@ -117,6 +125,7 @@ private:
 
     std::unique_ptr<LokDocument> m_doc;
     DocumentView *m_view = nullptr;
+    ReviewMargin *m_review = nullptr;
     FindReplaceBar *m_findBar = nullptr;
     QString m_path;
     bool m_modified = false;
@@ -137,6 +146,7 @@ private:
     PickerButton *m_pagePicker = nullptr;
     QLabel *m_wordsLabel = nullptr;
     QLabel *m_grammarLabel = nullptr;
+    QLabel *m_trackingLabel = nullptr;
     QLabel *m_zoomLabel = nullptr;
     QSlider *m_zoomSlider = nullptr;
     bool m_inTable = false;

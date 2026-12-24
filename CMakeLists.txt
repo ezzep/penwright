@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(penwright VERSION 0.10.0 LANGUAGES CXX)
+project(penwright VERSION 0.11.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -82,6 +82,7 @@ add_library(penwright_engine STATIC
     src/logoscatalog.cpp
     src/headerfooter.cpp
     src/notes.cpp
+    src/review.cpp
 )
 target_include_directories(penwright_engine PUBLIC ${LOK_INCLUDE_DIR} src)
 target_compile_definitions(penwright_engine PUBLIC
@@ -126,6 +127,7 @@ add_executable(penwright
     src/documentprinter.cpp
     src/pagenumberdialog.cpp
     src/notedialog.cpp
+    src/reviewmargin.cpp
     src/ribbonbar.cpp
     src/penwright.qrc
 )
@@ -204,7 +206,7 @@ if(BUILD_TESTING)
     add_executable(typing tests/typing.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
-        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/ribbonbar.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/reviewmargin.cpp src/ribbonbar.cpp
         src/penwright.qrc)
     target_link_libraries(typing PRIVATE penwright_engine penwright_panels Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
@@ -216,7 +218,7 @@ if(BUILD_TESTING)
     add_executable(find_print tests/find_print.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
-        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/ribbonbar.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/reviewmargin.cpp src/ribbonbar.cpp
         src/penwright.qrc)
     target_link_libraries(find_print PRIVATE penwright_engine penwright_panels Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
@@ -228,7 +230,7 @@ if(BUILD_TESTING)
     add_executable(header_footer tests/header_footer.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
-        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/ribbonbar.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/reviewmargin.cpp src/ribbonbar.cpp
         src/penwright.qrc)
     target_link_libraries(header_footer PRIVATE penwright_engine penwright_panels Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
@@ -240,7 +242,7 @@ if(BUILD_TESTING)
     add_executable(notes tests/notes.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
-        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/ribbonbar.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/reviewmargin.cpp src/ribbonbar.cpp
         src/penwright.qrc)
     target_link_libraries(notes PRIVATE penwright_engine penwright_panels Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)
@@ -249,12 +251,24 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME notes COMMAND notes)
     set_tests_properties(notes PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
+    add_executable(review tests/review.cpp
+        src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
+        src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/reviewmargin.cpp src/ribbonbar.cpp
+        src/penwright.qrc)
+    target_link_libraries(review PRIVATE penwright_engine penwright_panels Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
+    if(HAVE_KF6)
+        target_compile_definitions(review PRIVATE HAVE_KF6=1)
+        target_link_libraries(review PRIVATE KF6::CoreAddons KF6::I18n KF6::XmlGui KF6::ConfigWidgets)
+    endif()
+    add_test(NAME review COMMAND review)
+    set_tests_properties(review PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT ${PENWRIGHT_TEST_TIMEOUT})
     if(WITH_CLAUDE_PANEL)
     # Talks to a stand-in chat page on this computer. (CI runs as root, where Chromium has no sandbox.)
     add_executable(claude_panel tests/claude_panel.cpp
         src/mainwindow.cpp src/documentview.cpp src/actionlayout.cpp src/infobox.cpp src/pickerbutton.cpp
         src/documentoutline.cpp src/thesauruspanel.cpp src/languagetoolserver.cpp src/theme.cpp
-        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/ribbonbar.cpp
+        src/shortcutsdialog.cpp src/convertdialog.cpp src/logospanel.cpp src/findreplacebar.cpp src/documentprinter.cpp src/pagenumberdialog.cpp src/notedialog.cpp src/reviewmargin.cpp src/ribbonbar.cpp
         src/penwright.qrc)
     target_link_libraries(claude_panel PRIVATE penwright_engine penwright_panels Qt6::Widgets Qt6::Network Qt6::PrintSupport PkgConfig::POPPLER_QT6 Qt6::Test)
     if(HAVE_KF6)

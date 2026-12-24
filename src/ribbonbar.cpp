@@ -57,6 +57,11 @@ RibbonBar::RibbonBar(const QHash<QString, QAction *> &actions, QWidget *parent)
                    i18n("Page"));
     m_tabs->addTab(makePage({
                        G{i18n("Proofing"), {S("tools_spell_auto"), S("tools_thesaurus")}, G::Large},
+                       G{i18n("Comments"), {S("review_comment")}, G::Large},
+                       G{QString(), {S("review_comment_previous"), S("review_comment_next"), S("|"), S("review_comments_delete")}, G::Medium},
+                       G{i18n("Changes"), {S("review_track")}, G::Large},
+                       G{QString(), {S("review_change_previous"), S("review_change_next"), S("|"), S("review_show_marks")}, G::Medium},
+                       G{QString(), {S("review_accept"), S("review_reject"), S("|"), S("review_accept_all"), S("review_reject_all")}, G::Medium},
 #ifdef HAVE_WEBENGINE
                        G{i18n("Claude"), {S("tools_send_to_claude")}, G::Large},
 #endif
