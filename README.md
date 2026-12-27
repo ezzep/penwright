@@ -30,6 +30,9 @@ Comments and tracked changes (0.11.0):
 - LibreOffice picks the writers' colors, and some of them are hard to read on the Dark theme's page.
   It also shortens long passages on the change cards.
 
+Menu names stay readable on a dark KDE desktop (0.10.1): the yellow, blue and dark themes now set the
+menu bar's text color instead of taking the desktop's.
+
 Claude panel (0.10.0, Linux):
 
 - **View > Show Claude** (Ctrl+Shift+K) opens claude.ai in a panel beside the document, signed in
