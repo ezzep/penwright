@@ -12,6 +12,9 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
+Menu names stay readable on a dark KDE desktop (0.10.1): the yellow, blue and dark themes now set the
+menu bar's text color instead of taking the desktop's.
+
 Claude panel (0.10.0, Linux):
 
 - **View > Show Claude** (Ctrl+Shift+K) opens claude.ai in a panel beside the document, signed in

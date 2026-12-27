@@ -8,6 +8,7 @@
 #include <LibreOfficeKit/LibreOfficeKitEnums.h>
 
 #include <QApplication>
+#include <QMenuBar>
 #include <QPalette>
 #include <QSettings>
 #include <QSignalSpy>
@@ -90,6 +91,34 @@ private Q_SLOTS:
         QCOMPARE(changed.count(), 4);
 
         theme.apply(Theme::Classic);
+    }
+
+    // A dark KDE desktop gives menu bars light text of its own; ours sit on the theme's colors.
+    void menuNamesReadableOnADarkDesktop()
+    {
+        const QPalette before = QApplication::palette("QMenuBar");
+        QPalette desktop = before;
+        for (auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText})
+            desktop.setColor(role, Qt::white);
+        for (Theme::Id id : {Theme::Classic, Theme::Blue, Theme::Dark}) {
+            Theme::instance().apply(id);
+            QApplication::setPalette(desktop, "QMenuBar");
+            QMenuBar bar;
+            bar.setNativeMenuBar(false);
+            bar.addMenu(QStringLiteral("File"));
+            bar.addMenu(QStringLiteral("Insert"));
+            bar.resize(200, bar.sizeHint().height());
+            bar.show();
+            const QImage image = bar.grab().toImage();
+            const int background = QColor(image.pixel(image.width() - 2, 2)).lightness();
+            int contrast = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    contrast = qMax(contrast, qAbs(QColor(image.pixel(x, y)).lightness() - background));
+            QVERIFY2(contrast > 110, qPrintable(QStringLiteral("%1: contrast %2").arg(Theme::key(id)).arg(contrast)));
+        }
+        QApplication::setPalette(before, "QMenuBar");
+        Theme::instance().apply(Theme::Classic);
     }
 
     void darkPageSwitchesBothWays()
