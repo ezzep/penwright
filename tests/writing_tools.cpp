@@ -136,7 +136,12 @@ private:
         QRect cursor;
         QObject guard;
         QObject::connect(&doc, &LokDocument::cursorMoved, &guard, [&](const QRect &r) { cursor = r; });
+        // LibreOffice merges cursor reports, and says nothing when the cursor ends up where it
+        // was. Let the jump to the start be reported by itself, so that a second visit to the
+        // same word is reported too.
         doc.uno(".uno:GoToStartOfDoc");
+        (void)QTest::qWaitFor([&] { return !cursor.isNull(); }, 300);
+        cursor = {};
         for (int i = 0; i < index; ++i)
             doc.uno(".uno:GoToNextWord");
         doc.uno(".uno:GoRight"); // inside the word, so its start is a cursor move away
@@ -156,10 +161,16 @@ private:
     static QJsonArray waitForMenu(LokDocument &doc, int index, const std::function<bool(const QJsonArray &)> &good)
     {
         QJsonArray menu;
-        (void)QTest::qWaitFor([&] {
+        int tries = 0;
+        int menus = 0;
+        const bool ok = QTest::qWaitFor([&] {
             menu = menuForWord(doc, index);
+            ++tries;
+            menus += menu.isEmpty() ? 0 : 1;
             return good(menu);
         }, 15000);
+        if (!ok)
+            qWarning() << "right-clicked word" << index << tries << "times and got" << menus << "menus, none of them the right one";
         return menu;
     }
 
