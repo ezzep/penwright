@@ -4,6 +4,7 @@
 
 #include <QChildEvent>
 #include <QClipboard>
+#include <QDeadlineTimer>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
@@ -17,6 +18,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QStandardPaths>
+#include <QThread>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWebEngineDownloadRequest>
@@ -26,6 +28,8 @@
 #include <QWebEngineScript>
 #include <QWebEngineSettings>
 #include <QWebEngineView>
+
+#include <algorithm>
 
 namespace
 {
@@ -55,6 +59,13 @@ void saveDownload(QWebEngineDownloadRequest *download)
                                                   i18n("Could not save %1.\n\n%2", path, download->interruptReasonString()));
                      });
     download->accept();
+}
+
+/// Whether this process has files open in @p folder (Linux only, like the panel).
+bool hasOpenFiles(const QString &folder)
+{
+    const auto fds = QDir(QStringLiteral("/proc/self/fd")).entryInfoList(QDir::Files | QDir::System);
+    return std::any_of(fds.begin(), fds.end(), [&](const QFileInfo &fd) { return fd.symLinkTarget().startsWith(folder); });
 }
 
 /// One profile for every window, with its own folder: the sign-in is remembered between runs,
@@ -221,8 +232,15 @@ void ClaudePanel::setHomeForTesting(const QUrl &home)
 
 void ClaudePanel::shutdown()
 {
+    if (!s_profile)
+        return;
+    const QString storage = QFileInfo(s_profile->persistentStoragePath()).canonicalFilePath() + QLatin1Char('/');
     delete s_profile;
     s_profile = nullptr;
+    // The web engine still writes cookies on its own threads for a moment. Leaving before that
+    // (LokEngine::exitNow ends the process at once) could lose a sign-in made just now.
+    for (QDeadlineTimer limit(3000); hasOpenFiles(storage) && !limit.hasExpired();)
+        QThread::msleep(2);
 }
 
 void ClaudePanel::showEvent(QShowEvent *event)
