@@ -111,7 +111,7 @@ private:
         doc->setVisibleArea(QRect(0, 0, 12240, 15840));
         type(*doc, text);
         // Keys are queued: wait until all of them have landed before moving the cursor around.
-        // Read an export, not a Select All: one that lands between two keys gets typed over.
+        // Read an export: polling with commands can lose a queued key (see engine_smoke).
         if (!QTest::qWaitFor([&] { return LokCommands::plainText(doc.get()).trimmed() == text.trimmed(); }, 20000))
             return nullptr;
         doc->uno(".uno:GoToStartOfDoc");

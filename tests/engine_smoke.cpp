@@ -41,22 +41,16 @@ private:
     }
 
     /// Typing is queued in the engine, so "modified" can arrive before the last key does.
-    /// Waits until the whole document reads @p text. It reads an export and leaves the selection
-    /// alone: a Select All that lands between two queued keys makes the next key replace
-    /// everything typed so far, and the text never comes right.
+    /// Waits until the whole document reads @p text. It reads an export and sends no commands:
+    /// on Windows, polling with Select All while keys were still queued sometimes lost one.
     static bool waitForText(LokDocument &doc, const QString &text)
     {
         QString actual;
         const bool ok = QTest::qWaitFor([&] {
-            if (qEnvironmentVariableIsSet("OLD_POLL")) {
-                doc.uno(".uno:SelectAll");
-                QTest::qWait(30);
-                actual = QString::fromUtf8(doc.selection("text/plain;charset=utf-8")).trimmed();
-                return actual == text;
-            }
+            QTest::qWait(30);
             actual = LokCommands::plainText(&doc).trimmed();
             return actual == text;
-        }, 6000);
+        }, 20000);
         if (!ok)
             qWarning() << "The document reads" << actual << "instead of" << text;
         return ok;
@@ -69,20 +63,6 @@ private:
     }
 
 private Q_SLOTS:
-    void raceLongText()
-    {
-        QString error;
-        auto doc = LokDocument::open(QString(), &error);
-        QVERIFY2(doc, qPrintable(error));
-        QString text;
-        for (int i = 0; i < qMax(1, qEnvironmentVariableIntValue("RACE_WORDS")); ++i)
-            text += QStringLiteral("Word%1 ").arg(i);
-        text = text.trimmed();
-        type(*doc, text);
-        QVERIFY(waitForModified(*doc));
-        QVERIFY(waitForText(*doc, text));
-    }
-
     void initTestCase()
     {
         QVERIFY(m_dir.isValid());
