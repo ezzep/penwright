@@ -3,6 +3,7 @@
 // computer: it signs in with a click, and only then has a chat box.
 #include "claudepanel.h"
 #include "documentview.h"
+#include "lokcommands.h"
 #include "lokdocument.h"
 #include "lokengine.h"
 #include "mainwindow.h"
@@ -11,6 +12,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QDockWidget>
+#include <QFileInfo>
 #include <QLabel>
 #include <QSettings>
 #include <QSignalSpy>
@@ -128,11 +130,12 @@ private Q_SLOTS:
         const QString typed = QStringLiteral("Is \"meek\" in Mt 5:5 \\ the same as Ps 37?");
         for (const QChar ch : typed)
             m_doc->postKey(LOK_KEYEVENT_KEYINPUT, ch.unicode(), 0);
+        // Select only once every key has landed: commands sent in between can disturb typing.
+        QVERIFY(QTest::qWaitFor([&] { return LokCommands::plainText(m_doc).contains(QLatin1String("Ps 37?")); }, 20000));
+        m_doc->uno(".uno:SelectAll");
         QVERIFY(QTest::qWaitFor([&] {
-            m_doc->uno(".uno:SelectAll");
-            QTest::qWait(200);
             return QString::fromUtf8(m_doc->selection("text/plain;charset=utf-8")).contains(QLatin1String("Ps 37?"));
-        }, 20000));
+        }, 10000));
         const QString selected = QString::fromUtf8(m_doc->selection("text/plain;charset=utf-8")).trimmed();
 
         QSignalSpy added(m_panel, &ClaudePanel::textAdded);
@@ -217,6 +220,16 @@ private Q_SLOTS:
         delete m_window;
         m_window = nullptr;
         ClaudePanel::shutdown();
+        // The app ends right after this, so the sign-in must be on disk already.
+        const QString storage = QFileInfo(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/claude")).canonicalFilePath()
+                                + QLatin1Char('/');
+        QStringList open;
+        for (const QFileInfo &fd : QDir(QStringLiteral("/proc/self/fd")).entryInfoList(QDir::Files | QDir::System)) {
+            if (fd.symLinkTarget().startsWith(storage))
+                open << fd.symLinkTarget();
+        }
+        QVERIFY2(open.isEmpty(), qPrintable(QStringLiteral("still being written: ") + open.join(QLatin1Char(' '))));
+        QVERIFY(QFileInfo::exists(storage + QStringLiteral("Cookies")));
 
         ClaudePanel panel;
         panel.show();
