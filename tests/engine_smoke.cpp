@@ -69,6 +69,20 @@ private:
     }
 
 private Q_SLOTS:
+    void raceLongText()
+    {
+        QString error;
+        auto doc = LokDocument::open(QString(), &error);
+        QVERIFY2(doc, qPrintable(error));
+        QString text;
+        for (int i = 0; i < qMax(1, qEnvironmentVariableIntValue("RACE_WORDS")); ++i)
+            text += QStringLiteral("Word%1 ").arg(i);
+        text = text.trimmed();
+        type(*doc, text);
+        QVERIFY(waitForModified(*doc));
+        QVERIFY(waitForText(*doc, text));
+    }
+
     void initTestCase()
     {
         QVERIFY(m_dir.isValid());
