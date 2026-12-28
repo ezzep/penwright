@@ -48,10 +48,15 @@ private:
     {
         QString actual;
         const bool ok = QTest::qWaitFor([&] {
-            QTest::qWait(30);
+            if (qEnvironmentVariableIsSet("OLD_POLL")) {
+                doc.uno(".uno:SelectAll");
+                QTest::qWait(30);
+                actual = QString::fromUtf8(doc.selection("text/plain;charset=utf-8")).trimmed();
+                return actual == text;
+            }
             actual = LokCommands::plainText(&doc).trimmed();
             return actual == text;
-        }, 20000);
+        }, 6000);
         if (!ok)
             qWarning() << "The document reads" << actual << "instead of" << text;
         return ok;

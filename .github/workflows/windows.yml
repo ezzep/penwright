@@ -119,6 +119,22 @@ jobs:
           Get-ChildItem D:\pw-smoke
           if (-not (Test-Path D:\pw-smoke\formatting.pdf)) { Write-Error "The installed Penwright did not convert the file (exit $($c.ExitCode))"; exit 1 }
 
+      - name: TEMPORARY compare the old and new text wait
+        if: always()
+        timeout-minutes: 12
+        env:
+          PENWRIGHT_LO_PATH: ${{ github.workspace }}\stage\libreoffice\program
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cd build-windows
+          for i in $(seq 1 40); do
+            for v in old new; do
+              if [ $v = old ]; then export OLD_POLL=1; else unset OLD_POLL; fi
+              rc=0; timeout -k 5 60 ./engine_smoke.exe typeRenderSaveReopen -o r.log,txt > /dev/null 2>&1 || rc=$?
+              echo "RACE $v $i rc=$rc $(grep -E 'reads|FAIL' r.log | tr '\n' ' ')"
+            done
+          done
+
       - name: Run the tests against the bundled LibreOffice
         timeout-minutes: 30
         env:
