@@ -151,7 +151,8 @@ private Q_SLOTS:
         QVERIFY(!ribbon->tabs()->isTabVisible(5));
         // Every everyday command has a ribbon button, footnotes included.
         for (const char *name : {"file_save", "format_bold", "insert_table", "insert_footnote", "insert_endnote",
-                                 "page_numbers", "view_show_logos"}) {
+                                 "page_numbers", "view_show_logos", "review_comment",
+                                 "review_track", "review_accept", "review_reject_all"}) {
             bool found = false;
             for (QToolBar *row : ribbon->findChildren<QToolBar *>())
                 found |= row->actions().contains(window.findChild<QAction *>(QString::fromLatin1(name)));

@@ -176,7 +176,8 @@ bool LokEngine::start(QString *error)
     // (25.x and later) only passes on requests for areas we painted, keyed by part, and
     // without this it files them under "every part", which matches nothing we painted, so
     // the page would never update after an edit.
-    office->setOptionalFeatures(LOK_FEATURE_PART_IN_INVALIDATION_CALLBACK);
+    // Comments: Penwright draws its own margin (ReviewMargin), so the engine mustn't paint them.
+    office->setOptionalFeatures(LOK_FEATURE_PART_IN_INVALIDATION_CALLBACK | LOK_FEATURE_NO_TILED_ANNOTATIONS);
     m_office.reset(office);
     return true;
 }
