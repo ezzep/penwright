@@ -11,11 +11,13 @@
 #include <QComboBox>
 #include <QDir>
 #include <QLineEdit>
+#include <QMenu>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QTreeWidget>
 #include <cstdio>
 #include <cstdlib>
@@ -44,6 +46,7 @@ const Row kRows[] = {
     {"LLS:ICCMT", "A Commentary on the Gospel according to Saint Matthew", "", "Davies, W. D.", "", "International Critical Commentary",
      "text.monograph.commentary.bible"},
     {"LLS:BEATITUDES", "Untitled", "Blessed: The Beatitudes", "Lloyd-Jones, D. M.", "", "", "text.monograph"},
+    {"LLS:HEITZIGSERMONS", "Skip Heitzig Sermon Archive", "", "Heitzig, Skip", "Sermons, American", "", "text.monograph.sermons"},
 };
 
 /// Writes a catalog.db shaped like Logos's: a Records table with metadata columns.
@@ -340,6 +343,105 @@ private Q_SLOTS:
         QVERIFY(ran.open(QIODevice::ReadOnly));
         const QString opened = QString::fromUtf8(ran.readAll()).trimmed().split(QLatin1Char('\n')).last();
         QVERIFY2(opened.endsWith(QLatin1String(";ref=Bible.Mt5.3")), qPrintable(opened));
+    }
+
+    void pinnedBooksStayOnTop()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("catalog.db"));
+        makeCatalog(path, false);
+        QSettings().setValue(QStringLiteral("Logos/catalogPath"), path);
+        QSettings().remove(QStringLiteral("Logos/pinnedBooks"));
+        const QString archive = QStringLiteral("LLS:HEITZIGSERMONS");
+
+        const auto open = [](LogosPanel &panel, const QString &text) {
+            QSignalSpy loaded(&panel, &LogosPanel::catalogLoaded);
+            panel.resize(360, 500);
+            panel.setTextForTesting(text);
+            panel.show();
+            return loaded.wait(10000);
+        };
+        const auto rows = [](const LogosPanel &panel) {
+            QStringList list;
+            for (int i = 0; i < panel.results()->topLevelItemCount(); ++i)
+                list << panel.results()->topLevelItem(i)->text(0);
+            return list;
+        };
+        // Right-clicks a row and picks the menu entry with this text.
+        const auto pick = [](LogosPanel &panel, int row, const QString &entry) {
+            bool picked = false;
+            QTimer::singleShot(100, &panel, [&picked, &entry] {
+                auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                if (!menu)
+                    return;
+                for (QAction *action : menu->actions()) {
+                    if (action->text() == entry) {
+                        action->trigger();
+                        picked = true;
+                    }
+                }
+                menu->close();
+            });
+            const QPoint pos = panel.results()->visualItemRect(panel.results()->topLevelItem(row)).center();
+            Q_EMIT panel.results()->customContextMenuRequested(pos);
+            return picked;
+        };
+        const QString sermons = QStringLiteral("Skip Heitzig Sermon Archive");
+        {
+            LogosPanel panel;
+            QVERIFY(open(panel, QStringLiteral("Notes on Matthew 5:3.")));
+            const QStringList before = rows(panel);
+            QVERIFY(!before.contains(sermons)); // nothing in the catalog ties it to Matthew
+            QCOMPARE(before.first(), QStringLiteral("The Gospel of Matthew")); // no headings without pins
+
+            panel.searchBox()->setText(QStringLiteral("Heitzig"));
+            QCOMPARE(rows(panel), QStringList{sermons});
+            QVERIFY(pick(panel, 0, QStringLiteral("Pin to Top")));
+            QCOMPARE(LogosPanel::pinnedBooks(), QStringList{archive});
+            QCOMPARE(rows(panel), QStringList{sermons}); // a search still lists what it found
+            panel.searchBox()->clear();
+            QCOMPARE(rows(panel), (QStringList{QStringLiteral("Pinned"), sermons, QStringLiteral("Books on Matthew")} + before));
+
+            // A book that also matches the passage is listed once, with the pins.
+            panel.setPinned(QStringLiteral("LLS:WBC33A"), true);
+            QCOMPARE(rows(panel).mid(0, 4),
+                     (QStringList{QStringLiteral("Pinned"), sermons, QStringLiteral("Matthew 1–13"), QStringLiteral("Books on Matthew")}));
+            QCOMPARE(rows(panel).count(QStringLiteral("Matthew 1–13")), 1);
+            panel.setPinned(QStringLiteral("LLS:WBC33A"), false);
+        }
+        {
+            // The next run remembers, on another passage, for a typed reference, and with none at all.
+            LogosPanel panel;
+            QVERIFY(open(panel, QStringLiteral("Notes on John 3:16.")));
+            QCOMPARE(rows(panel), (QStringList{QStringLiteral("Pinned"), sermons, QStringLiteral("Books on John"),
+                                               QStringLiteral("The Gospel according to John")}));
+            panel.searchBox()->setText(QStringLiteral("Obadiah 1"));
+            QCOMPARE(rows(panel), (QStringList{QStringLiteral("Pinned"), sermons}));
+            panel.searchBox()->clear();
+            panel.setTextForTesting(QStringLiteral("Nothing yet."));
+            QCOMPARE(rows(panel), (QStringList{QStringLiteral("Pinned"), sermons}));
+#ifndef Q_OS_WIN
+            // Opening a pinned book asks for the passage; opening a heading does nothing.
+            const QString log = dir.filePath(QStringLiteral("opened.txt"));
+            QFile script(dir.filePath(QStringLiteral("open.sh")));
+            QVERIFY(script.open(QIODevice::WriteOnly));
+            script.write(QStringLiteral("echo \"$1\" >> '%1'\n").arg(log).toUtf8());
+            script.close();
+            QSettings().setValue(QStringLiteral("Logos/openCommand"), QStringLiteral("/bin/sh \"%1\" {link}").arg(script.fileName()));
+            panel.setTextForTesting(QStringLiteral("Notes on John 3:16."));
+            Q_EMIT panel.results()->itemActivated(panel.results()->topLevelItem(0), 0);
+            Q_EMIT panel.results()->itemActivated(panel.results()->topLevelItem(1), 0);
+            QFile opened(log);
+            QVERIFY(QTest::qWaitFor([&] { return QFileInfo(log).size() > 0; }, 10000));
+            QTest::qWait(300);
+            QSettings().remove(QStringLiteral("Logos/openCommand"));
+            QVERIFY(opened.open(QIODevice::ReadOnly));
+            QCOMPARE(QString::fromUtf8(opened.readAll()).trimmed(), QStringLiteral("logosres:HEITZIGSERMONS;ref=Bible.Jn3.16"));
+#endif
+            QVERIFY(pick(panel, 1, QStringLiteral("Unpin")));
+            QVERIFY(LogosPanel::pinnedBooks().isEmpty());
+            QCOMPARE(rows(panel).first(), QStringLiteral("The Gospel according to John"));
+        }
     }
 
     void panelFollowsTheDocument()
