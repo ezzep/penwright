@@ -12,6 +12,15 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
+Pinned books in the Logos panel (0.12.0):
+
+- Right-click a book in the **Logos Library** panel and choose **Pin to Top** to keep it at the top
+  of the list whatever passage you are writing about. It is meant for books the panel can't match by
+  itself, such as a sermon archive or a journal: find it once with the search box and pin it.
+  Double-click a pinned book to ask Logos for the current passage in it; whether it lands there or
+  at the start depends on whether that book is indexed by Bible reference. Pins are remembered, and
+  **Unpin** is in the same menu.
+
 Comments and tracked changes (0.11.0):
 
 - **Review > Comment** (Ctrl+Alt+C, also on the toolbar and in the right-click menu) puts a note

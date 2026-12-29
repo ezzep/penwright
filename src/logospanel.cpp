@@ -20,16 +20,19 @@
 #include <QMenu>
 #include <QProcess>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QThread>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <algorithm>
 
 namespace
 {
 const char kCatalogKey[] = "Logos/catalogPath";
 const char kCommandKey[] = "Logos/openCommand";
+const char kPinnedKey[] = "Logos/pinnedBooks";
 constexpr int ResourceRole = Qt::UserRole;
 
 QString cacheDir()
@@ -216,6 +219,62 @@ const Logos::Reference *LogosPanel::currentReference() const
     return &m_topicList.at(index <= 0 ? 0 : index - 1).reference;
 }
 
+QStringList LogosPanel::pinnedBooks()
+{
+    return QSettings().value(QLatin1String(kPinnedKey)).toStringList();
+}
+
+void LogosPanel::setPinned(const QString &resourceId, bool pinned)
+{
+    QStringList books = pinnedBooks();
+    if (resourceId.isEmpty() || books.contains(resourceId) == pinned)
+        return;
+    if (pinned)
+        books.append(resourceId);
+    else
+        books.removeAll(resourceId);
+    QSettings().setValue(QLatin1String(kPinnedKey), books);
+    // Pinning from far down a list shouldn't lose the reader's place in it.
+    const int scroll = m_results->verticalScrollBar()->value();
+    showResults();
+    m_results->verticalScrollBar()->setValue(scroll);
+}
+
+void LogosPanel::addHeading(const QString &text)
+{
+    auto *item = new QTreeWidgetItem(m_results, {text});
+    item->setFlags(Qt::ItemIsEnabled); // not a book: can't be selected or opened
+    item->setFirstColumnSpanned(true);
+    QFont font = m_results->font();
+    font.setBold(true);
+    item->setFont(0, font);
+}
+
+void LogosPanel::addBook(const Logos::Resource &resource, const QString &reason, bool pinned)
+{
+    // Several books may be called just "Matthew"; the abbreviation tells them apart.
+    QString title = resource.title;
+    const QString abbrev = resource.abbreviatedTitle;
+    if (!abbrev.isEmpty() && abbrev.compare(title, Qt::CaseInsensitive) != 0 && !title.contains(abbrev))
+        title += QStringLiteral(" (%1)").arg(abbrev);
+    auto *item = new QTreeWidgetItem(m_results, {title, resource.authors});
+    item->setData(0, ResourceRole, resource.id);
+    const QIcon icon = QIcon::fromTheme(resource.isCommentary() ? QStringLiteral("accessories-dictionary")
+                                                                : QStringLiteral("application-epub+zip"));
+    item->setIcon(0, pinned ? QIcon::fromTheme(QStringLiteral("window-pin"), icon) : icon);
+    QString tip = QStringLiteral("<b>%1</b>").arg(resource.title.toHtmlEscaped());
+    if (!resource.authors.isEmpty())
+        tip += QStringLiteral("<br>%1").arg(resource.authors.toHtmlEscaped());
+    if (!resource.series.isEmpty())
+        tip += QStringLiteral("<br><i>%1</i>").arg(resource.series.toHtmlEscaped());
+    if (!reason.isEmpty())
+        tip += QStringLiteral("<br>%1").arg(reason.toHtmlEscaped());
+    tip += QStringLiteral("<br>%1").arg(pinned ? i18n("Pinned. Right-click to unpin.")
+                                               : i18n("Right-click to pin it to the top of this list."));
+    item->setToolTip(0, tip);
+    item->setToolTip(1, resource.authors);
+}
+
 void LogosPanel::showResults()
 {
     m_results->clear();
@@ -227,11 +286,13 @@ void LogosPanel::showResults()
     QVector<Logos::Match> matches;
     QString summary;
     const QString query = m_search->text().trimmed();
+    Logos::Reference storage;
+    const Logos::Reference *ref = referenceToOpen(storage);
     if (!query.isEmpty()) {
         matches = m_catalog->search(query, 200);
         summary = matches.isEmpty() ? i18n("No books match “%1”.", query)
                                     : i18n("%1 books match “%2”.", QString::number(matches.size()), query);
-    } else if (const Logos::Reference *ref = currentReference()) {
+    } else if (ref) {
         matches = m_catalog->matchBook(*ref->book, 200);
         summary = matches.isEmpty() ? i18n("No books in your library are on %1.", ref->book->name)
                                     : i18n("%1 books on %2. Double-click one to open it at %3.", QString::number(matches.size()),
@@ -239,24 +300,32 @@ void LogosPanel::showResults()
     } else {
         summary = i18n("Write a Bible reference, such as Matthew 5, or search above.");
     }
+
+    // Pinned books come first for every passage. A search for words lists only what it finds.
+    const QStringList pinned = pinnedBooks();
+    QStringList shownOnTop;
+    if (query.isEmpty() || ref) {
+        for (const QString &id : pinned) {
+            const auto &books = m_catalog->resources();
+            const auto book = std::find_if(books.cbegin(), books.cend(), [&id](const Logos::Resource &r) { return r.id == id; });
+            if (book == books.cend())
+                continue; // not in this library (any more); the pin is kept in case it returns
+            if (shownOnTop.isEmpty())
+                addHeading(i18n("Pinned"));
+            const auto match = std::find_if(matches.cbegin(), matches.cend(),
+                                            [&id](const Logos::Match &m) { return m.resource->id == id; });
+            addBook(*book, match == matches.cend() ? QString() : match->reason, true);
+            shownOnTop << id;
+        }
+    }
+    bool needHeading = !shownOnTop.isEmpty() && ref;
     for (const Logos::Match &m : std::as_const(matches)) {
-        // Several books may be called just "Matthew"; the abbreviation tells them apart.
-        QString title = m.resource->title;
-        const QString abbrev = m.resource->abbreviatedTitle;
-        if (!abbrev.isEmpty() && abbrev.compare(title, Qt::CaseInsensitive) != 0 && !title.contains(abbrev))
-            title += QStringLiteral(" (%1)").arg(abbrev);
-        auto *item = new QTreeWidgetItem(m_results, {title, m.resource->authors});
-        item->setData(0, ResourceRole, m.resource->id);
-        item->setIcon(0, QIcon::fromTheme(m.resource->isCommentary() ? QStringLiteral("accessories-dictionary")
-                                                                    : QStringLiteral("application-epub+zip")));
-        QString tip = QStringLiteral("<b>%1</b>").arg(m.resource->title.toHtmlEscaped());
-        if (!m.resource->authors.isEmpty())
-            tip += QStringLiteral("<br>%1").arg(m.resource->authors.toHtmlEscaped());
-        if (!m.resource->series.isEmpty())
-            tip += QStringLiteral("<br><i>%1</i>").arg(m.resource->series.toHtmlEscaped());
-        tip += QStringLiteral("<br>%1").arg(m.reason.toHtmlEscaped());
-        item->setToolTip(0, tip);
-        item->setToolTip(1, m.resource->authors);
+        if (shownOnTop.contains(m.resource->id))
+            continue;
+        if (needHeading)
+            addHeading(i18n("Books on %1", ref->book->name));
+        needHeading = false;
+        addBook(*m.resource, m.reason, pinned.contains(m.resource->id));
     }
     m_status->setText(summary + QLatin1Char(' ')
                       + i18n("%1 books in your library.", QString::number(m_catalog->resources().size())));
@@ -403,27 +472,33 @@ const Logos::Reference *LogosPanel::referenceToOpen(Logos::Reference &storage) c
 
 void LogosPanel::openItem(QTreeWidgetItem *item, bool atReference)
 {
-    if (!item)
-        return;
-    const QString id = item->data(0, ResourceRole).toString();
+    const QString id = item ? item->data(0, ResourceRole).toString() : QString();
+    if (id.isEmpty())
+        return; // a heading
     Logos::Reference storage;
     openBook(id, atReference ? referenceToOpen(storage) : nullptr);
 }
 
 void LogosPanel::showItemMenu(const QPoint &pos)
 {
-    QTreeWidgetItem *item = m_results->itemAt(pos);
-    if (!item)
+    const QTreeWidgetItem *item = m_results->itemAt(pos);
+    const QString id = item ? item->data(0, ResourceRole).toString() : QString();
+    if (id.isEmpty())
         return;
-    const QString id = item->data(0, ResourceRole).toString();
-    Logos::Reference storage;
-    const Logos::Reference *ref = referenceToOpen(storage);
+    // Copies, not pointers: the list can be rebuilt from the document while the menu is open.
+    Logos::Reference ref;
+    const Logos::Reference *current = referenceToOpen(ref);
+    if (current)
+        ref = *current;
     QMenu menu(this);
-    if (ref)
-        menu.addAction(i18n("Open at %1", ref->display()), this, [this, item] { openItem(item, true); });
-    menu.addAction(i18n("Open in Logos"), this, [this, item] { openItem(item, false); });
+    if (current)
+        menu.addAction(i18n("Open at %1", ref.display()), this, [this, id, ref] { openBook(id, &ref); });
+    menu.addAction(i18n("Open in Logos"), this, [this, id] { openBook(id, nullptr); });
     menu.addSeparator();
-    const QUrl link = Logos::linkFor(id, ref);
+    const bool pinned = pinnedBooks().contains(id);
+    menu.addAction(QIcon::fromTheme(pinned ? QStringLiteral("window-unpin") : QStringLiteral("window-pin")),
+                   pinned ? i18n("Unpin") : i18n("Pin to Top"), this, [this, id, pinned] { setPinned(id, !pinned); });
+    const QUrl link = Logos::linkFor(id, current ? &ref : nullptr);
     menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), i18n("Copy Link"), this,
                    [link] { QApplication::clipboard()->setText(link.toString()); });
     menu.exec(m_results->viewport()->mapToGlobal(pos));
