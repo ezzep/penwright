@@ -1,11 +1,17 @@
 name: release
 
-# Builds the Arch Linux package and publishes it as a GitHub release, either by
+# Builds the Arch Linux package and the Windows installer and publishes them as a GitHub release, either by
 # pressing "Run workflow" on the Actions page (uses the version in the PKGBUILD) or by
 # pushing a tag like v0.4.0. A release made by hand on GitHub gets the package added.
-# The Mac .dmg (macos.yml) is built alongside and attached too.
+# The Mac app (macos.yml) is only built when "Also build the Mac app" is ticked on Run
+# workflow; running it again for a version that's already out adds the .dmg to that release.
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: 'Also build the Mac app (.dmg)'
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
@@ -19,7 +25,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed base-devel git cmake extra-cmake-modules \
             qt6-base qt6-svg kxmlgui ki18n kcoreaddons kconfigwidgets breeze-icons libreoffice-fresh libreoffice-fresh-sdk \
-            ttf-dejavu ttf-liberation mythes-en sqlite poppler-qt6
+            ttf-dejavu ttf-liberation mythes-en sqlite poppler-qt6 qt6-webengine
       - uses: actions/checkout@v4
       - name: Check the tag matches the package version
         if: github.ref_type == 'tag'
@@ -37,13 +43,20 @@ jobs:
           name: package
           path: packaging/arch/*.pkg.tar.*
 
+  windows:
+    name: Build the Windows installer
+    uses: ./.github/workflows/windows.yml
+
   mac:
     name: Build the Mac app
+    if: ${{ inputs.mac }}
     uses: ./.github/workflows/macos.yml
 
   publish:
     name: Publish the release
-    needs: [package, mac]
+    needs: [package, windows, mac]
+    # The Mac job is skipped unless asked for; publish anyway, but never after a failure.
+    if: ${{ !cancelled() && needs.package.result == 'success' && needs.windows.result == 'success' && (needs.mac.result == 'success' || needs.mac.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -56,21 +69,33 @@ jobs:
           name: package
       - uses: actions/download-artifact@v4
         with:
+          name: penwright-windows-installer
+      - uses: actions/download-artifact@v4
+        if: ${{ needs.mac.result == 'success' }}
+        with:
           name: penwright-mac-dmg
       - name: Create the release, or add the package to an existing one
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l
+          files=(./*.pkg.tar.* ./*-Setup.exe)
+          mac_note=""
+          if compgen -G "./*.dmg" >/dev/null; then
+            files+=(./*.dmg)
+            mac_note="
+
+          Install on a Mac (Apple silicon, macOS 15 or newer): download the .dmg, drag Penwright to Applications, and follow \"How to open Penwright.txt\" in the disk image the first time you open it."
+          fi
           pkgver=$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)
           tag="v$pkgver"
           if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber ./*.pkg.tar.* ./*.dmg
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
           else
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Penwright ${tag#v}" \
               --notes "Install on Arch or CachyOS: download the .pkg.tar.zst file below, then run \`sudo pacman -U penwright-*.pkg.tar.zst\`.
 
-          Mac (Apple silicon, macOS 15 or newer): download the .dmg, drag Penwright to Applications, and follow \"How to open Penwright.txt\" in the disk image the first time you open it." \
-              ./*.pkg.tar.* ./*.dmg
+          Install on Windows 10 or 11: download Penwright-*-Setup.exe below and run it. LibreOffice comes inside, so nothing else is needed.$mac_note" \
+              "${files[@]}"
           fi

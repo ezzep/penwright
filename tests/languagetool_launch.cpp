@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Starting the locally installed LanguageTool server, as Penwright does for grammar checking.
 #include "languagetoolserver.h"
+#include "lokengine.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -90,6 +91,6 @@ int main(int argc, char **argv)
     const int rc = QTest::qExec(&test, argc, argv);
     LanguageToolServer::instance().stop();
     fflush(nullptr);
-    std::_Exit(rc);
+    LokEngine::exitNow(rc);
 }
 #include "languagetool_launch.moc"

@@ -44,7 +44,10 @@ QPalette makePalette(const QColor &window, const QColor &text, const QColor &bas
 QString styleSheetFor(const QColor &bar, const QColor &barEdge, const QColor &text)
 {
     return QStringLiteral(
-               "QMenuBar { background: %1; }"
+               // The desktop may have menu bar colors of its own (KDE does), so set the text too.
+               "QMenuBar { background: %1; color: %3; }"
+               "QMenuBar::item { background: transparent; color: %3; padding: 4px 8px; }"
+               "QMenuBar::item:selected, QMenuBar::item:pressed { background: %2; }"
                "QToolBar { background: %1; border-bottom: 1px solid %2; }"
                "QStatusBar { background: %1; border-top: 1px solid %2; color: %3; }"
                "QDockWidget::title { background: %1; padding: 3px; }")

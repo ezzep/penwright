@@ -21,7 +21,9 @@ class QTreeWidgetItem;
 /// The Logos Library panel: books from the user's Logos library that fit what is being
 /// written. It watches the document for Bible references ("Matthew 5", "Mt 5:3-12"), lists
 /// commentaries and other books on the book referred to most, and opens them in Logos.
-/// A search box finds books by title, author, subject or reference.
+/// A search box finds books by title, author, subject or reference. Books the user pins (right-click)
+/// stay at the top whatever the passage: sermon archives, journals and the like, which the
+/// catalog doesn't tie to a Bible book.
 class LogosPanel : public QWidget
 {
     Q_OBJECT
@@ -47,6 +49,10 @@ public:
     /// program beside the catalog (logosres: link, its own Wine), else through ref.ly in the browser.
     void openBook(const QString &resourceId, const Logos::Reference *ref);
 
+    /// Ids of the pinned books, in the order they were pinned. Kept between runs.
+    static QStringList pinnedBooks();
+    void setPinned(const QString &resourceId, bool pinned);
+
 Q_SIGNALS:
     void catalogLoaded();
 
@@ -57,6 +63,8 @@ private:
     void refreshText();
     void setText(const QString &text);
     void showResults();
+    void addHeading(const QString &text);
+    void addBook(const Logos::Resource &resource, const QString &reason, bool pinned);
     void showMessage(const QString &message, bool offerChoose);
     void chooseCatalog();
     void setOpenCommand();

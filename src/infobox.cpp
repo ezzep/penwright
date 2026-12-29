@@ -275,6 +275,19 @@ QWidget *InfoBox::buildPageTab()
     m_margins->setPlaceholderText(i18n("Choose…"));
     form->addRow(i18n("Margins:"), m_margins);
     v->addLayout(form);
+
+    // Headers, footers and page numbers share the Page menu's actions, so they stay in step.
+    auto *headerFooter = new QVBoxLayout;
+    auto *toggles = new QHBoxLayout;
+    toggles->addWidget(actionButton(QStringLiteral("page_header")));
+    toggles->addWidget(actionButton(QStringLiteral("page_footer")));
+    toggles->addStretch();
+    headerFooter->addLayout(toggles);
+    headerFooter->addWidget(actionButton(QStringLiteral("page_first_different")));
+    QToolButton *numbers = actionButton(QStringLiteral("page_numbers"));
+    numbers->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    headerFooter->addWidget(numbers);
+    v->addWidget(group(i18n("Header && Footer"), headerFooter));
     v->addStretch();
 
     const auto applySize = [this] {

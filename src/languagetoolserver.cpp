@@ -2,6 +2,7 @@
 #include "languagetoolserver.h"
 #include "i18n.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QProcessEnvironment>
@@ -9,8 +10,8 @@
 #include <QTcpSocket>
 #include <QTimer>
 
-#include <csignal>
 #ifdef Q_OS_LINUX
+#include <csignal>
 #include <sys/prctl.h>
 #endif
 
@@ -39,7 +40,7 @@ QString LanguageToolServer::classPath(const QString &serverJar, const QString &r
     }
     if (dir.exists(QStringLiteral("libs")))
         entries << dir.filePath(QStringLiteral("libs")) + QStringLiteral("/*");
-    return entries.join(QLatin1Char(':'));
+    return entries.join(QDir::listSeparator());
 }
 
 QStringList LanguageToolServer::launchCommand(int port)
@@ -47,6 +48,14 @@ QStringList LanguageToolServer::launchCommand(int port)
     const QString portArg = QString::number(port);
     // A server jar, run with Java directly: the most reliable way across packagings.
     QString java = QStandardPaths::findExecutable(QStringLiteral("java"));
+    QStringList jars;
+#ifdef Q_OS_WIN
+    // The Windows installer can carry its own Java and LanguageTool beside penwright.exe.
+    const QDir app(QCoreApplication::applicationDirPath());
+    if (QFileInfo::exists(app.filePath(QStringLiteral("jre/bin/java.exe"))))
+        java = app.filePath(QStringLiteral("jre/bin/java.exe"));
+    jars << app.filePath(QStringLiteral("languagetool/languagetool-server.jar"));
+#endif
 #ifdef Q_OS_MACOS
     // Apps started from the Dock don't see Homebrew's PATH, and /usr/bin/java is only a stub
     // that asks to install Java. Homebrew's LanguageTool brings its own Java (openjdk).
@@ -57,7 +66,7 @@ QStringList LanguageToolServer::launchCommand(int port)
         }
     }
 #endif
-    QStringList jars = {
+    jars << QStringList{
         QStringLiteral("/usr/share/java/languagetool/languagetool-server.jar"), // Arch
         QStringLiteral("/usr/share/languagetool/languagetool-server.jar"),
         QStringLiteral("/opt/languagetool/languagetool-server.jar"),

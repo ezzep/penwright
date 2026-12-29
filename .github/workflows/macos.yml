@@ -2,9 +2,9 @@ name: macos
 
 # Builds the Mac installer (Penwright.dmg, for Apple silicon Macs on macOS 15 or newer) with
 # LibreOffice bundled inside the app. Press "Run workflow" on the Actions page to get one as a
-# download; the release workflow runs this too and attaches the .dmg to the release.
-# Mac machines cost GitHub ten times the minutes of Linux ones, so pull requests only build
-# it when the Mac packaging itself changes.
+# download. The release workflow runs it only when "Also build the Mac app" is ticked, and
+# then attaches the .dmg to the release. A Mac build takes a while, so pull requests only
+# run it when the Mac packaging itself changes.
 on:
   workflow_dispatch:
   workflow_call:
@@ -36,22 +36,6 @@ jobs:
           echo "$(dirname "$deployqt")" >> "$GITHUB_PATH"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/LibreOffice.app/Contents/Info.plist
 
-      - name: LibreOfficeKit headers for this LibreOffice
-        run: |
-          ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/LibreOffice.app/Contents/Info.plist)
-          major_minor=$(echo "$ver" | cut -d. -f1-2 | tr . -)
-          dir="$RUNNER_TEMP/lok/include/LibreOfficeKit"
-          mkdir -p "$dir"
-          for ref in "libreoffice-$ver" "libreoffice-$major_minor"; do
-            ok=1
-            for h in LibreOfficeKit.h LibreOfficeKit.hxx LibreOfficeKitEnums.h LibreOfficeKitInit.h LibreOfficeKitTypes.h; do
-              curl -fsSL "https://raw.githubusercontent.com/LibreOffice/core/$ref/include/LibreOfficeKit/$h" -o "$dir/$h" || { ok=0; break; }
-            done
-            if [ $ok = 1 ]; then echo "Headers from $ref"; break; fi
-          done
-          test $ok = 1
-          echo "LOK_INCLUDE=$RUNNER_TEMP/lok/include" >> "$GITHUB_ENV"
-
       - name: Cache Poppler (Qt 6)
         id: poppler-cache
         uses: actions/cache@v4
@@ -80,7 +64,6 @@ jobs:
           export PKG_CONFIG_PATH="$RUNNER_TEMP/poppler/lib/pkgconfig"
           cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DWITH_KF6=OFF \
             -DCMAKE_PREFIX_PATH="$QT_PREFIX;$(brew --prefix)" \
-            -DLOK_INCLUDE_DIR="$LOK_INCLUDE" \
             -DLIBREOFFICE_PROGRAM_DIR=/Applications/LibreOffice.app/Contents/Frameworks
           cmake --build build -j"$(sysctl -n hw.ncpu)"
 

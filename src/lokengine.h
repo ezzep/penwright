@@ -44,6 +44,10 @@ public:
 
     /// Shuts LibreOffice down. Call after every document is closed.
     void shutdown();
+    /// Ends the process right away with @p code, after flushing output. LibreOffice's static
+    /// destructors crash once the engine is down, and on Windows the normal exit (even
+    /// std::_Exit, which still unloads DLLs) can hang on LibreOffice's threads.
+    [[noreturn]] static void exitNow(int code);
 
 private:
     LokEngine() = default;

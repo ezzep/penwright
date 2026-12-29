@@ -8,11 +8,20 @@
 #include "documentview.h"
 #include "infobox.h"
 #include "logospanel.h"
+#ifdef HAVE_WEBENGINE
+#include "claudepanel.h"
+#endif
 #include "languagetoolserver.h"
 #include "lokengine.h"
 #include "writingtools.h"
 #include "lokcommands.h"
+#include "notedialog.h"
+#include "notes.h"
+#include "pagenumberdialog.h"
 #include "pickerbutton.h"
+#include "review.h"
+#include "reviewmargin.h"
+#include "ribbonbar.h"
 #include "shortcutsdialog.h"
 #include "theme.h"
 #include <QActionGroup>
@@ -109,6 +118,7 @@ MainWindow::MainWindow(QWidget *parent)
     setAcceptDrops(true);
 
     m_view = new DocumentView(this);
+    m_review = new ReviewMargin(m_view);
     m_outline = new DocumentOutline(this);
     auto *central = new QWidget(this);
     auto *column = new QVBoxLayout(central);
@@ -159,6 +169,18 @@ MainWindow::MainWindow(QWidget *parent)
         m_logos->setHorizontal(!floating && (area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea));
     });
 
+#ifdef HAVE_WEBENGINE
+    // Claude: starts on the left, where it gets the full height beside the page.
+    m_claude = new ClaudePanel(this);
+    m_claudeDock = new QDockWidget(i18n("Claude"), this);
+    m_claudeDock->setObjectName(QStringLiteral("claudeDock"));
+    m_claudeDock->setAllowedAreas(Qt::AllDockWidgetAreas);
+    m_claudeDock->setWidget(m_claude);
+    addDockWidget(Qt::LeftDockWidgetArea, m_claudeDock);
+    m_claudeDock->hide();
+    connect(m_claude, &ClaudePanel::sendSelectionRequested, this, &MainWindow::sendSelectionToClaude);
+#endif
+
     QAction *showInfo = m_infoDock->toggleViewAction();
     showInfo->setText(i18n("Show &InfoBox"));
     showInfo->setIcon(QIcon::fromTheme(QStringLiteral("document-properties")));
@@ -170,9 +192,17 @@ MainWindow::MainWindow(QWidget *parent)
     showLogos->setText(i18n("Show &Logos Library"));
     showLogos->setIcon(QIcon::fromTheme(QStringLiteral("bookmarks")));
     showLogos->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_L));
-    for (auto [name, action] : {std::pair{QStringLiteral("view_show_infobox"), showInfo},
-                                std::pair{QStringLiteral("view_show_outline"), showOutline},
-                                std::pair{QStringLiteral("view_show_logos"), showLogos}}) {
+    QList<std::pair<QString, QAction *>> panelActions{{QStringLiteral("view_show_infobox"), showInfo},
+                                                      {QStringLiteral("view_show_outline"), showOutline},
+                                                      {QStringLiteral("view_show_logos"), showLogos}};
+#ifdef HAVE_WEBENGINE
+    QAction *showClaude = m_claudeDock->toggleViewAction();
+    showClaude->setText(i18n("Show &Claude"));
+    showClaude->setIcon(QIcon::fromTheme(QStringLiteral("dialog-messages")));
+    showClaude->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_K));
+    panelActions.append({QStringLiteral("view_show_claude"), showClaude});
+#endif
+    for (const auto &[name, action] : std::as_const(panelActions)) {
 #ifdef HAVE_KF6
         actionCollection()->addAction(name, action);
         actionCollection()->setDefaultShortcut(action, action->shortcut());
@@ -206,12 +236,104 @@ MainWindow::MainWindow(QWidget *parent)
                                && (area == Qt::TopDockWidgetArea || area == Qt::BottomDockWidgetArea));
     }
 
+    setupRibbon();
+
     connect(&Theme::instance(), &Theme::changed, this, &MainWindow::applyTheme);
     applyTheme();
 }
 
+void MainWindow::setupRibbon()
+{
+    // Shorter labels for the ribbon's buttons; menus keep the full text.
+    const std::pair<const char *, QString> labels[] = {
+        {"page_first_different", i18n("Title Page")},
+        {"tools_spell_auto", i18n("Check Spelling")},
+        {"tools_writing_settings", i18n("Writing Tools")},
+        {"view_show_infobox", i18n("InfoBox")},
+        {"view_show_outline", i18n("Outline")},
+        {"view_show_logos", i18n("Logos Library")},
+        {"view_show_claude", i18n("Claude")},
+        {"tools_send_to_claude", i18n("Send to Claude")},
+        {"view_divider_tabs", i18n("Divider Tabs")},
+        {"insert_page_number", i18n("Page Number")},
+        {"insert_page_count", i18n("Page Count")},
+        {"insert_note_dialog", i18n("Note Options")},
+        {"view_show_review", i18n("Comments")},
+        {"review_comments_delete", i18n("Delete All")},
+        {"review_comment_next", i18n("Next")},
+        {"review_comment_previous", i18n("Previous")},
+        {"review_show_marks", i18n("Show in Text")},
+        {"review_change_next", i18n("Next")},
+        {"review_change_previous", i18n("Previous")},
+        {"review_accept", i18n("Accept")},
+        {"review_reject", i18n("Reject")},
+        {"review_accept_all", i18n("Accept All")},
+        {"review_reject_all", i18n("Reject All")},
+    };
+    for (const auto &[name, label] : labels) {
+        if (QAction *a = m_actions.value(QString::fromLatin1(name)))
+            a->setIconText(label);
+    }
+    // The ribbon's big buttons need an icon each.
+    const std::pair<const char *, const char *> icons[] = {
+        {"page_header", "align-vertical-top"},       {"page_footer", "align-vertical-bottom"},
+        {"page_first_different", "view-pages-single"}, {"insert_page_number", "draw-number"},
+        {"insert_page_count", "document-multiple"},  {"view_smooth_typing", "smooth"},
+        {"insert_note_dialog", "configure"},
+    };
+    for (const auto &[name, icon] : icons) {
+        if (QAction *a = m_actions.value(QString::fromLatin1(name)); a && a->icon().isNull())
+            a->setIcon(QIcon::fromTheme(QString::fromLatin1(icon)));
+    }
+
+    compactSmartIcons();
+    m_ribbon = new RibbonBar(m_actions, this);
+    m_ribbonBar = new QToolBar(i18n("Ribbon"), this);
+    m_ribbonBar->setObjectName(QStringLiteral("ribbonToolBar"));
+    m_ribbonBar->setMovable(false);
+    m_ribbonBar->setFloatable(false);
+    m_ribbonBar->setAllowedAreas(Qt::TopToolBarArea);
+    m_ribbonBar->addWidget(m_ribbon);
+    addToolBarBreak(Qt::TopToolBarArea);
+    addToolBar(Qt::TopToolBarArea, m_ribbonBar);
+    m_ribbon->showTableTab(m_inTable);
+    setToolbarStyle(QSettings().value(QStringLiteral("Appearance/toolbarStyle")).toString() == QLatin1String("ribbon"));
+}
+
+// Classic: the compact SmartIcon rows. Ribbon: tabs of labeled button groups.
+void MainWindow::setToolbarStyle(bool ribbon)
+{
+    if (QAction *a = m_actions.value(ribbon ? QStringLiteral("view_toolbar_ribbon") : QStringLiteral("view_toolbar_classic")))
+        a->setChecked(true);
+    if (!m_ribbonBar)
+        return;
+    QSettings().setValue(QStringLiteral("Appearance/toolbarStyle"), ribbon ? QStringLiteral("ribbon") : QStringLiteral("classic"));
+    if (m_focus.active) { // applied when focus mode ends
+        for (QToolBar *bar : findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
+            m_focus.visible.insert(bar, (bar == m_ribbonBar) == ribbon);
+        return;
+    }
+    for (QToolBar *bar : findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
+        bar->setVisible((bar == m_ribbonBar) == ribbon);
+}
+
+// The SmartIcons are small and unlabeled, like Word Pro's. KDE's main toolbar would otherwise follow
+// the desktop's "text beside icons" setting, which the rc file's iconText alone doesn't override.
+void MainWindow::compactSmartIcons()
+{
+#ifndef Q_OS_WIN // Windows keeps the style's larger SmartIcons
+    for (const char *name : {"mainToolBar", "contextToolBar"}) {
+        if (auto *bar = findChild<QToolBar *>(QString::fromLatin1(name), Qt::FindDirectChildrenOnly)) {
+            bar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+            bar->setIconSize(QSize(16, 16));
+        }
+    }
+#endif
+}
+
 MainWindow::~MainWindow()
 {
+    m_review->setDocument(nullptr);
     m_view->setDocument(nullptr);
 }
 
@@ -342,6 +464,61 @@ void MainWindow::setupActions()
               QKeySequence(), [this] { insertImage(); });
     command("insert_page_break", i18n("&Page Break"), "insert-page-break", QKeySequence(Qt::CTRL | Qt::Key_Return), ".uno:InsertPagebreak");
 
+    // Page: headers, footers and page numbers.
+    using HeaderFooter::Area;
+    QAction *header = addAction(QStringLiteral("page_header"), i18n("&Header"), QString(), QKeySequence(), [] {});
+    header->setCheckable(true);
+    header->setToolTip(i18n("Text at the top of every page"));
+    connect(header, &QAction::triggered, this, [this](bool on) { setHeaderFooter(Area::Header, on); });
+    QAction *footer = addAction(QStringLiteral("page_footer"), i18n("&Footer"), QString(), QKeySequence(), [] {});
+    footer->setCheckable(true);
+    footer->setToolTip(i18n("Text at the bottom of every page"));
+    connect(footer, &QAction::triggered, this, [this](bool on) { setHeaderFooter(Area::Footer, on); });
+    QAction *first = addAction(QStringLiteral("page_first_different"), i18n("&Title Page (No Header or Footer on Page 1)"),
+                               QString(), QKeySequence(), [] {});
+    first->setCheckable(true);
+    first->setToolTip(i18n("Page 1 gets no header, footer or page number"));
+    connect(first, &QAction::triggered, this, &MainWindow::setDifferentFirstPage);
+    addAction(QStringLiteral("page_numbers"), i18n("Page &Numbers…"), QStringLiteral("format-list-ordered"),
+              QKeySequence(), [this] { showPageNumbers(); });
+    addAction(QStringLiteral("page_edit_header"), i18n("Go to H&eader"), QStringLiteral("go-top"), QKeySequence(),
+              [this] { HeaderFooter::edit(m_doc.get(), Area::Header); m_view->setFocus(); });
+    addAction(QStringLiteral("page_edit_footer"), i18n("Go to F&ooter"), QStringLiteral("go-bottom"), QKeySequence(),
+              [this] { HeaderFooter::edit(m_doc.get(), Area::Footer); m_view->setFocus(); });
+    addAction(QStringLiteral("page_back_to_text"), i18n("&Back to Text"), QStringLiteral("go-jump"), QKeySequence(), [this] {
+        // From a header, a footer, or a footnote or endnote.
+        if (Notes::cursorInNote(m_doc.get()))
+            Notes::backToReference(m_doc.get());
+        else
+            HeaderFooter::backToText(m_doc.get());
+        m_view->setFocus();
+    });
+    addAction(QStringLiteral("insert_page_number"), i18n("Page N&umber"), QString(), QKeySequence(), [this] {
+        if (m_doc)
+            HeaderFooter::insertPageNumber(m_doc.get(), HeaderFooter::NumberFormat::Number);
+        m_view->setFocus();
+    })->setToolTip(i18n("The number of the page it's on (use it in a header or footer)"));
+    command("insert_page_count", i18n("Page &Count"), "", QKeySequence(), ".uno:InsertPageCountField")
+        ->setToolTip(i18n("How many pages the document has"));
+
+    // Footnotes and endnotes. Inserting one puts the cursor in its text; Back to Text returns.
+    addAction(QStringLiteral("insert_footnote"), i18n("&Footnote"), QStringLiteral("insert-footnote"),
+              QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_F), [this] { insertNote(Notes::Kind::Footnote); })
+        ->setToolTip(i18n("A numbered note at the bottom of the page"));
+    addAction(QStringLiteral("insert_endnote"), i18n("&Endnote"), QStringLiteral("insert-endnote"),
+              QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_D), [this] { insertNote(Notes::Kind::Endnote); })
+        ->setToolTip(i18n("A numbered note at the end of the document"));
+    addAction(QStringLiteral("insert_note_dialog"), i18n("Footnote or E&ndnote…"), QString(), QKeySequence(),
+              [this] { showNoteDialog(); })
+        ->setToolTip(i18n("Choose the kind of note and its mark (such as * or †)"));
+    addAction(QStringLiteral("notes_toggle"), i18n("Go to Note / Back to Reference"), QStringLiteral("go-jump"), QKeySequence(),
+              [this] { Notes::toggleNoteAndReference(m_doc.get()); m_view->setFocus(); })
+        ->setToolTip(i18n("Between a note's mark in the text and the note itself"));
+    addAction(QStringLiteral("notes_next"), i18n("Ne&xt Note"), QStringLiteral("go-down"), QKeySequence(),
+              [this] { Notes::goToNext(m_doc.get()); m_view->setFocus(); });
+    addAction(QStringLiteral("notes_previous"), i18n("Pre&vious Note"), QStringLiteral("go-up"), QKeySequence(),
+              [this] { Notes::goToPrevious(m_doc.get()); m_view->setFocus(); });
+
     m_tableActions = {
         command("table_insert_row_above", i18n("Insert Row Above"), "edit-table-insert-row-above", QKeySequence(), ".uno:InsertRowsBefore"),
         command("table_insert_row_below", i18n("Insert Row Below"), "edit-table-insert-row-below", QKeySequence(), ".uno:InsertRowsAfter"),
@@ -359,6 +536,10 @@ void MainWindow::setupActions()
            QKeySequence(), ".uno:SpellOnline");
     addAction(QStringLiteral("tools_thesaurus"), i18n("&Thesaurus"), QStringLiteral("accessories-dictionary"),
               QKeySequence(Qt::SHIFT | Qt::Key_F7), [this] { showThesaurus(); });
+#ifdef HAVE_WEBENGINE
+    addAction(QStringLiteral("tools_send_to_claude"), i18n("Send Selection to &Claude"), QStringLiteral("document-send"),
+              QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_J), [this] { sendSelectionToClaude(); });
+#endif
     addAction(QStringLiteral("tools_writing_settings"), i18n("&Writing Tools Settings…"), QStringLiteral("configure"),
               QKeySequence(), [this] { showWritingToolsSettings(); });
 
@@ -384,6 +565,30 @@ void MainWindow::setupActions()
               QStringLiteral("configure-shortcuts"), QKeySequence(), [this] { ShortcutsDialog(m_actions, this).exec(); });
 #endif
 
+    setupReviewActions();
+
+    QAction *smooth = addAction(QStringLiteral("view_smooth_typing"), i18n("Smooth &Typing"), QString(),
+                                QKeySequence(), [] {});
+    smooth->setCheckable(true);
+    smooth->setToolTip(i18n("The cursor glides as you type and new letters slide in behind it"));
+    smooth->setChecked(QSettings().value(QStringLiteral("Editing/smoothTyping"), true).toBool());
+    m_view->setSmoothTyping(smooth->isChecked());
+    connect(smooth, &QAction::toggled, this, [this](bool on) {
+        m_view->setSmoothTyping(on);
+        QSettings().setValue(QStringLiteral("Editing/smoothTyping"), on);
+    });
+
+    auto *toolbarStyles = new QActionGroup(this);
+    for (bool ribbon : {false, true}) {
+        QAction *a = addAction(ribbon ? QStringLiteral("view_toolbar_ribbon") : QStringLiteral("view_toolbar_classic"),
+                               ribbon ? i18n("&Ribbon") : i18n("&Classic SmartIcons"), QString(), QKeySequence(),
+                               [this, ribbon] { setToolbarStyle(ribbon); });
+        a->setCheckable(true);
+        a->setToolTip(ribbon ? i18n("Tabs of labeled buttons grouped by task")
+                             : i18n("One compact row of small icons, like Word Pro"));
+        toolbarStyles->addAction(a);
+    }
+
     QAction *focus = addAction(QStringLiteral("view_focus_mode"), i18n("&Focus Mode"), QStringLiteral("view-fullscreen"),
                                QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F), [] {});
     focus->setCheckable(true);
@@ -395,6 +600,116 @@ void MainWindow::setupActions()
     QWidget::addAction(leaveFocus);
     connect(leaveFocus, &QAction::triggered, focus, [focus] { focus->setChecked(false); });
     connect(focus, &QAction::toggled, leaveFocus, &QAction::setEnabled);
+}
+
+void MainWindow::setupReviewActions()
+{
+    QAction *comment = addAction(QStringLiteral("review_comment"), i18n("&Comment"), QStringLiteral("edit-comment"),
+                                 QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_C), [this] {
+        // Writing one needs the strip.
+        m_actions.value(QStringLiteral("view_show_review"))->setChecked(true);
+        m_review->startComment();
+    });
+    comment->setToolTip(i18n("Comment on the selected text"));
+    m_unoActions.insert(QStringLiteral(".uno:InsertAnnotation"), comment); // disabled where comments can't go
+    addAction(QStringLiteral("review_comment_next"), i18n("Ne&xt Comment"), QStringLiteral("go-down"), QKeySequence(),
+              [this] { m_actions.value(QStringLiteral("view_show_review"))->setChecked(true); m_review->stepComment(true); });
+    addAction(QStringLiteral("review_comment_previous"), i18n("Pre&vious Comment"), QStringLiteral("go-up"), QKeySequence(),
+              [this] { m_actions.value(QStringLiteral("view_show_review"))->setChecked(true); m_review->stepComment(false); });
+    addAction(QStringLiteral("review_comments_delete"), i18n("&Delete All Comments"), QStringLiteral("delete-comment"), QKeySequence(),
+              [this] {
+        m_review->cancelDraft();
+        Review::deleteAllComments(m_doc.get());
+        statusBar()->showMessage(i18n("All comments deleted. Undo brings them back."), 5000);
+        m_view->setFocus();
+    });
+
+    QAction *track = addAction(QStringLiteral("review_track"), i18n("&Track Changes"), QStringLiteral("document-edit"),
+                               QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E), [] {});
+    track->setCheckable(true);
+    track->setToolTip(i18n("Mark everything you add, delete or format from now on"));
+    connect(track, &QAction::triggered, this, [this](bool on) { Review::setTracking(m_doc.get(), on); });
+    m_unoActions.insert(QStringLiteral(".uno:TrackChanges"), track); // follows the document's own setting
+    QAction *marks = addAction(QStringLiteral("review_show_marks"), i18n("&Show Changes in Text"), QStringLiteral("view-visible"),
+                               QKeySequence(), [] {});
+    marks->setCheckable(true);
+    marks->setChecked(true);
+    marks->setToolTip(i18n("Off shows the text as it would be with every change accepted"));
+    connect(marks, &QAction::triggered, this, [this](bool on) { Review::setChangesShown(m_doc.get(), on); });
+    m_unoActions.insert(QStringLiteral(".uno:ShowTrackedChanges"), marks);
+    addAction(QStringLiteral("review_change_next"), i18n("&Next Change"), QStringLiteral("go-next"), QKeySequence(),
+              [this] { m_review->stepChange(true); });
+    addAction(QStringLiteral("review_change_previous"), i18n("&Previous Change"), QStringLiteral("go-previous"), QKeySequence(),
+              [this] { m_review->stepChange(false); });
+    addAction(QStringLiteral("review_accept"), i18n("&Accept Change"), QStringLiteral("dialog-ok-apply"), QKeySequence(),
+              [this] { decideChange(true); });
+    addAction(QStringLiteral("review_reject"), i18n("&Reject Change"), QStringLiteral("dialog-cancel"), QKeySequence(),
+              [this] { decideChange(false); });
+    addAction(QStringLiteral("review_accept_all"), i18n("Accept A&ll Changes"), QStringLiteral("dialog-ok"), QKeySequence(),
+              [this] { decideAllChanges(true); });
+    addAction(QStringLiteral("review_reject_all"), i18n("Re&ject All Changes"), QStringLiteral("edit-clear-all"), QKeySequence(),
+              [this] { decideAllChanges(false); });
+    addAction(QStringLiteral("review_author"), i18n("&Your Name…"), QStringLiteral("user-identity"), QKeySequence(),
+              [this] { chooseAuthorName(); });
+
+    QAction *show = addAction(QStringLiteral("view_show_review"), i18n("Show Co&mments and Changes"), QStringLiteral("view-list-details"),
+                              QKeySequence(), [] {});
+    show->setCheckable(true);
+    show->setToolTip(i18n("The strip beside the page with a card for each comment and change"));
+    show->setChecked(QSettings().value(QStringLiteral("Review/showMargin"), true).toBool());
+    m_review->setShown(show->isChecked());
+    connect(show, &QAction::toggled, this, [this](bool on) {
+        m_review->setShown(on);
+        QSettings().setValue(QStringLiteral("Review/showMargin"), on);
+    });
+    connect(m_review, &ReviewMargin::countsChanged, this, &MainWindow::updateReviewActions);
+    updateReviewActions();
+}
+
+void MainWindow::updateReviewActions()
+{
+    for (const char *name : {"review_comment_next", "review_comment_previous", "review_comments_delete"})
+        m_actions.value(QLatin1String(name))->setEnabled(m_review->commentCount() > 0);
+    for (const char *name : {"review_change_next", "review_change_previous", "review_accept", "review_reject",
+                             "review_accept_all", "review_reject_all"})
+        m_actions.value(QLatin1String(name))->setEnabled(m_review->changeCount() > 0);
+}
+
+void MainWindow::decideChange(bool accept)
+{
+    if (!m_doc)
+        return;
+    m_review->commitDraft();
+    m_doc->uno(accept ? QByteArrayLiteral(".uno:AcceptTrackedChangeToNext") : QByteArrayLiteral(".uno:RejectTrackedChangeToNext"), {}, true);
+    m_view->setFocus();
+}
+
+void MainWindow::decideAllChanges(bool accept)
+{
+    if (!m_doc)
+        return;
+    m_review->commitDraft();
+    m_doc->uno(accept ? QByteArrayLiteral(".uno:AcceptAllTrackedChanges") : QByteArrayLiteral(".uno:RejectAllTrackedChanges"), {}, true);
+    statusBar()->showMessage(accept ? i18n("All changes accepted. Undo brings the marks back.")
+                                    : i18n("All changes rejected. Undo brings them back."), 5000);
+    m_view->setFocus();
+}
+
+void MainWindow::chooseAuthorName()
+{
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, i18n("Your Name"),
+                                               i18n("The name on your comments and tracked changes.\n"
+                                                    "It is saved in the documents you write them in."),
+                                               QLineEdit::Normal, Review::authorName(), &ok);
+    if (!ok)
+        return;
+    Review::setAuthorName(name);
+    for (QWidget *w : QApplication::topLevelWidgets()) {
+        auto *window = qobject_cast<MainWindow *>(w);
+        if (window && window->m_doc)
+            window->m_doc->setAuthor(Review::authorName());
+    }
 }
 
 void MainWindow::applyTheme()
@@ -477,6 +792,11 @@ void MainWindow::setupStatusBar()
     });
 
     m_wordsLabel = new QLabel(this);
+    m_trackingLabel = new QLabel(i18n("Tracking changes"), this);
+    m_trackingLabel->setObjectName(QStringLiteral("trackingLabel"));
+    m_trackingLabel->setContentsMargins(6, 0, 6, 0);
+    m_trackingLabel->setToolTip(i18n("What you add, delete or format is being marked (Review > Track Changes)"));
+    m_trackingLabel->hide();
     m_zoomLabel = new QLabel(this);
     m_zoomLabel->setMinimumWidth(QFontMetrics(m_zoomLabel->font()).horizontalAdvance(QStringLiteral("600%")) + 6);
     m_zoomLabel->setAlignment(Qt::AlignCenter);
@@ -502,6 +822,7 @@ void MainWindow::setupStatusBar()
     connect(m_zoomSlider, &QSlider::valueChanged, this, [this](int v) { m_view->setZoom(std::exp(v / 100.0)); });
     m_grammarLabel = new QLabel(this);
     m_grammarLabel->setContentsMargins(6, 0, 6, 0);
+    statusBar()->addPermanentWidget(m_trackingLabel);
     statusBar()->addPermanentWidget(m_grammarLabel);
     connect(&LanguageToolServer::instance(), &LanguageToolServer::statusChanged, this, &MainWindow::updateGrammarStatus);
     updateGrammarStatus();
@@ -560,6 +881,7 @@ bool MainWindow::load(const QString &path)
     m_outline->setDocument(nullptr);
     m_logos->setDocument(nullptr);
     m_findBar->setDocument(nullptr);
+    m_review->setDocument(nullptr);
     m_doc = std::move(doc);
     m_view->setDocument(m_doc.get());
     connect(m_doc.get(), &LokDocument::stateChanged, this, &MainWindow::onStateChanged);
@@ -581,6 +903,11 @@ bool MainWindow::load(const QString &path)
     m_outline->setDocument(m_doc.get());
     m_logos->setDocument(m_doc.get());
     m_findBar->setDocument(m_doc.get());
+    m_review->setDocument(m_doc.get());
+    m_trackingLabel->hide();
+    m_actions.value(QStringLiteral("review_track"))->setChecked(false);
+    m_actions.value(QStringLiteral("review_show_marks"))->setChecked(true);
+    updateReviewActions();
     setProperty("sourcePath", path.isEmpty() ? QString() : QFileInfo(path).absoluteFilePath());
     setProperty("readOnly", readOnly);
     if (readOnly)
@@ -632,6 +959,9 @@ void MainWindow::onStateChanged(const QString &command, const QString &value)
         m_sizePicker->setCurrent(value == QLatin1String("0") ? QString() : value + QStringLiteral(" pt"));
     }
 
+    if (command == QLatin1String(".uno:TrackChanges"))
+        m_trackingLabel->setVisible(value == QLatin1String("true"));
+
     if (QAction *action = m_unoActions.value(command)) {
         if (value == QLatin1String("disabled")) {
             action->setEnabled(false);
@@ -641,6 +971,10 @@ void MainWindow::onStateChanged(const QString &command, const QString &value)
                 action->setChecked(value == QLatin1String("true"));
         }
     }
+    if (command == QLatin1String(".uno:InsertPageHeader") || command == QLatin1String(".uno:InsertPageFooter")
+        || command == QLatin1String(".uno:PageStyleName") || command == QLatin1String(".uno:InsertFootnote")
+        || command == QLatin1String(".uno:StatePageNumber") || command == QLatin1String(".uno:StyleApply"))
+        updateHeaderFooterActions();
     // SmartIcons: the table tools appear while the cursor is in a table.
     if (command == QLatin1String(".uno:InsertRowsAfter"))
         setTableContext(value != QLatin1String("disabled") && !value.isEmpty());
@@ -655,6 +989,8 @@ void MainWindow::setTableContext(bool inTable)
         a->setVisible(inTable);
     if (m_infoBox)
         m_infoBox->showTableTab(inTable);
+    if (m_ribbon)
+        m_ribbon->showTableTab(inTable);
 }
 
 void MainWindow::insertTable()
@@ -672,6 +1008,102 @@ void MainWindow::insertTable()
     const int rows = m.hasMatch() ? qBound(1, m.captured(2).toInt(), 999) : 3;
     m_doc->uno(".uno:InsertTable", UnoArgs::build({UnoArgs::longValue(QStringLiteral("Columns"), cols),
                                                    UnoArgs::longValue(QStringLiteral("Rows"), rows)}));
+    m_view->setFocus();
+}
+
+void MainWindow::updateHeaderFooterActions()
+{
+    if (!m_doc)
+        return;
+    using HeaderFooter::Area;
+    // Reports from the steps of our own change can arrive late and out of date; skip them.
+    const bool settled = !m_firstPageChanged.isValid() || m_firstPageChanged.hasExpired(1500);
+    if (settled && currentPage() == 1 && !m_doc->state(QStringLiteral(".uno:PageStyleName")).isEmpty())
+        m_firstPageDifferent = HeaderFooter::onFirstPageStyle(m_doc.get());
+    m_actions.value(QStringLiteral("page_header"))->setChecked(HeaderFooter::isOn(m_doc.get(), Area::Header));
+    m_actions.value(QStringLiteral("page_footer"))->setChecked(HeaderFooter::isOn(m_doc.get(), Area::Footer));
+    m_actions.value(QStringLiteral("page_first_different"))->setChecked(m_firstPageDifferent);
+    const bool inNote = Notes::cursorInNote(m_doc.get());
+    m_actions.value(QStringLiteral("page_back_to_text"))->setEnabled(inNote || HeaderFooter::cursorInHeaderFooter(m_doc.get()));
+    const bool canInsertNote = Notes::canInsert(m_doc.get());
+    for (const char *name : {"insert_footnote", "insert_endnote", "insert_note_dialog"})
+        m_actions.value(QLatin1String(name))->setEnabled(canInsertNote);
+    m_actions.value(QStringLiteral("notes_toggle"))->setText(inNote ? i18n("Back to &Reference") : i18n("Go to N&ote"));
+}
+
+void MainWindow::insertNote(Notes::Kind kind, const QString &mark)
+{
+    if (!m_doc)
+        return;
+    if (!Notes::canInsert(m_doc.get())) {
+        statusBar()->showMessage(i18n("Notes can't go in a header, a footer or another note."), 4000);
+        return;
+    }
+    Notes::insert(m_doc.get(), kind, mark);
+    m_view->setFocus();
+}
+
+void MainWindow::showNoteDialog()
+{
+    if (!m_doc)
+        return;
+    NoteDialog dialog(this);
+    if (dialog.exec() == QDialog::Accepted)
+        insertNote(dialog.kind(), dialog.mark());
+}
+
+void MainWindow::setHeaderFooter(HeaderFooter::Area area, bool on)
+{
+    if (!m_doc)
+        return;
+    using HeaderFooter::Area;
+    if (on) {
+        HeaderFooter::edit(m_doc.get(), area); // turns it on and puts the cursor in it
+    } else {
+        const bool header = area == Area::Header;
+        const auto answer = QMessageBox::question(
+            this, header ? i18n("Remove Header") : i18n("Remove Footer"),
+            header ? i18n("Remove the header and everything in it from every page?")
+                   : i18n("Remove the footer and everything in it (page numbers too) from every page?"),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (answer == QMessageBox::Yes) {
+            HeaderFooter::backToText(m_doc.get());
+            HeaderFooter::setOn(m_doc.get(), area, false);
+        }
+    }
+    updateHeaderFooterActions();
+    m_view->setFocus();
+}
+
+void MainWindow::setDifferentFirstPage(bool on)
+{
+    if (!m_doc)
+        return;
+    HeaderFooter::setDifferentFirstPage(m_doc.get(), on);
+    m_firstPageDifferent = on;
+    m_firstPageChanged.start();
+    updateHeaderFooterActions();
+    m_view->setFocus();
+}
+
+void MainWindow::showPageNumbers()
+{
+    if (!m_doc)
+        return;
+    PageNumberDialog dialog(this);
+    dialog.setSkipFirstPage(m_firstPageDifferent);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    // Work with a normal page 1: in a one-page document the title page has no header or
+    // footer to put the number in. (Each step puts the cursor back where it was.)
+    if (m_firstPageDifferent)
+        HeaderFooter::setDifferentFirstPage(m_doc.get(), false);
+    HeaderFooter::addPageNumbers(m_doc.get(), dialog.area(), dialog.alignment(), dialog.format());
+    if (dialog.skipFirstPage())
+        HeaderFooter::setDifferentFirstPage(m_doc.get(), true);
+    m_firstPageDifferent = dialog.skipFirstPage();
+    m_firstPageChanged.start();
+    updateHeaderFooterActions();
     m_view->setFocus();
 }
 
@@ -807,6 +1239,7 @@ bool MainWindow::writeTo(const QString &path, const QString &format, bool takeOw
 {
     if (!m_doc)
         return false;
+    m_review->commitDraft(); // a comment still being typed belongs in the file too
     QString error;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     const bool ok = m_doc->saveAs(path, format, takeOwnership, &error);
@@ -974,6 +1407,8 @@ void MainWindow::showFindReplace(bool replace)
 
 bool MainWindow::maybeSave()
 {
+    if (m_review->commitDraft())
+        m_modified = true; // the engine's own report comes a moment later
     if (!m_doc || !m_modified)
         return true;
     const auto answer = QMessageBox::warning(this, i18n("Unsaved Changes"),
@@ -1103,6 +1538,10 @@ void MainWindow::showContextMenu(const QJsonArray &raw)
         }
         popup.insertAction(before, add);
     }
+    if (QAction *comment = m_actions.value(QStringLiteral("review_comment")); comment->isEnabled()) {
+        popup.addSeparator();
+        popup.addAction(comment);
+    }
     popup.exec(m_view->viewport()->mapToGlobal(m_view->lastContextPos()));
 }
 
@@ -1123,6 +1562,20 @@ void MainWindow::addWordToDictionary()
             statusBar()->showMessage(i18n("Added \"%1\" to the dictionary.", word), 3000);
     });
 }
+
+#ifdef HAVE_WEBENGINE
+void MainWindow::sendSelectionToClaude()
+{
+    const QString text = m_doc ? QString::fromUtf8(m_doc->selection("text/plain;charset=utf-8")) : QString();
+    if (text.trimmed().isEmpty()) {
+        statusBar()->showMessage(i18n("Select some text in the document first, then send it to Claude."), 5000);
+        return;
+    }
+    m_claudeDock->show();
+    m_claudeDock->raise();
+    m_claude->addToChat(text);
+}
+#endif
 
 void MainWindow::showThesaurus()
 {

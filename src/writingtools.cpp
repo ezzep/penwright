@@ -41,9 +41,12 @@ bool writeUserDictionary(const QString &path, const QStringList &words)
     QString text = QStringLiteral("OOoUserDict1\nlang: <none>\ntype: positive\n---\n");
     for (const QString &w : words)
         text += w + QLatin1Char('\n');
-    QFile existing(path);
-    if (existing.open(QIODevice::ReadOnly) && QString::fromUtf8(existing.readAll()) == text)
-        return true;
+    {
+        // Closed before saving: Windows can't replace a file that is still open.
+        QFile existing(path);
+        if (existing.open(QIODevice::ReadOnly) && QString::fromUtf8(existing.readAll()) == text)
+            return true;
+    }
     QSaveFile out(path);
     if (!out.open(QIODevice::WriteOnly))
         return false;

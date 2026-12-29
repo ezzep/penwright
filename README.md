@@ -12,6 +12,91 @@ PDF, and can open old Lotus Word Pro (`.lwp`) files to save them in a modern for
 
 ## Status
 
+Pinned books in the Logos panel (0.12.0):
+
+- Right-click a book in the **Logos Library** panel and choose **Pin to Top** to keep it at the top
+  of the list whatever passage you are writing about. It is meant for books the panel can't match by
+  itself, such as a sermon archive or a journal: find it once with the search box and pin it.
+  Double-click a pinned book to ask Logos for the current passage in it; whether it lands there or
+  at the start depends on whether that book is indexed by Bible reference. Pins are remembered, and
+  **Unpin** is in the same menu.
+
+Comments and tracked changes (0.11.0):
+
+- **Review > Comment** (Ctrl+Alt+C, also on the toolbar and in the right-click menu) puts a note
+  beside the page about the selected text. Press Ctrl+Enter or click back in the document to save
+  it, Esc to drop it. Click a card to reply, resolve, edit or delete.
+- **Review > Track Changes** (Ctrl+Shift+E) marks everything added, deleted or formatted from then
+  on, in a color for each writer, and the status bar says **Tracking changes**. Each change has a
+  card with accept and reject buttons; **Next Change**, **Accept All** and the rest are in the menu.
+  **Show Changes in Text** hides the marks to read the text as it would be with all of them accepted.
+- The strip of cards appears only when a document has comments or changes, and makes the page a
+  little smaller if there isn't room for both. **View > Show Comments and Changes** hides it.
+- Both are saved in .odt and .docx files, and Undo works on all of it. Comments never count as
+  tracked changes. Comments don't print; the marks of tracked changes do unless they're hidden.
+- **Review > Your Name** sets the name on them (your account's name to begin with). It is saved in
+  the documents you write them in.
+- LibreOffice picks the writers' colors, and some of them are hard to read on the Dark theme's page.
+  It also shortens long passages on the change cards.
+
+Menu names stay readable on a dark KDE desktop (0.10.1): the yellow, blue and dark themes now set the
+menu bar's text color instead of taking the desktop's.
+
+Claude panel (0.10.0, Linux):
+
+- **View > Show Claude** (Ctrl+Shift+K) opens claude.ai in a panel beside the document, signed in
+  with your normal Claude account, so you can talk a topic through without leaving the page. Sign in
+  once and it stays signed in. It docks on the left, right, top or bottom, or floats.
+- **Send Selection** (in the panel, under Tools, or Ctrl+Shift+J) puts the text you have selected
+  into the chat box. Nothing is sent until you press Enter, and Penwright never gives Claude the
+  rest of the document.
+- Links in the chat open in your usual browser. While the chat has the focus, keys such as Ctrl+B
+  and Ctrl+Z belong to it and don't touch the document.
+- Google doesn't always allow its sign-in inside other programs. If it refuses, choose **Continue
+  with email** on Claude's sign-in page with the same address.
+- It needs Qt WebEngine, which the Windows build's compiler doesn't have, so Windows goes without
+  the panel for now. `-DWITH_CLAUDE_PANEL=OFF` leaves it out on Linux too.
+
+Toolbar styles (0.9.1):
+
+- **View > Toolbar Style** switches between **Classic SmartIcons** (the default) and a **Ribbon**.
+  Classic is one short row of small, unlabeled icons like Word Pro's SmartIcons; on KDE it no
+  longer puts text beside the main toolbar's icons. The Ribbon has Home, Insert, Page, Review and
+  View tabs (with Footnote and Endnote on the Insert tab) of labeled button groups, plus a Table tab while the cursor is in a table. The menus
+  stay in both styles, and the choice is remembered.
+
+Footnotes and endnotes (0.9.0):
+
+- **Insert > Footnote** (Ctrl+Alt+F) puts a numbered note mark at the cursor and takes you to
+  the note at the bottom of the page; **Insert > Endnote** (Ctrl+Alt+D) does the same with a
+  note on pages of their own at the end of the document. Type the note, then **Page > Back to
+  Text** returns to just after the mark. Numbers update by themselves as notes come and go,
+  and deleting the mark deletes its note.
+- **Insert > Footnote or Endnote…** picks the kind and can give a note your own mark, such
+  as * or †, instead of a number.
+- **Go to Note / Back to Reference**, **Next Note** and **Previous Note** move between the
+  marks in the text and the notes. Notes are saved in .odt and .docx files.
+
+Headers, footers and page numbers (0.8.0):
+
+- The new **Page** menu (and the **Header & Footer** box on the InfoBox's Page tab) turns a
+  **Header** or **Footer** on for every page; the cursor goes straight into it so you can type.
+  **Go to Header**, **Go to Footer** and **Back to Text** move between them and the page text.
+  Turning one off asks first, since its text goes with it.
+- **Page > Page Numbers…** puts numbers at the top or bottom of every page, left, centered or
+  right, reading "7", "Page 7", "Page 7 of 12", "7 of 12" or "- 7 -", with a small preview.
+  If the header or footer already has text, the number goes on a line of its own above it.
+- **Title Page** (or "Don't number the first page" in the dialog) leaves page 1 without a
+  header, footer or number.
+- **Insert > Page Number** and **Page Count** put the live fields anywhere, e.g. to write your
+  own "Page 3 of 9" in a header. Everything is saved in .odt and .docx files.
+
+Smooth typing (0.7.1):
+
+- As in recent Microsoft Word, the cursor glides to its new place instead of jumping, and the
+  letters you type slide in behind it. Turn it off with **View > Smooth Typing** (it is on by
+  default and remembered). It only runs while the cursor moves, for about a tenth of a second.
+
 Find & Replace and Print (0.7.0):
 
 - **Edit > Find & Replace** (Ctrl+F, or Ctrl+H to start in the replace box) opens a bar above
@@ -139,14 +224,30 @@ This pulls in Qt 6, the KDE Frameworks it needs, `libreoffice-fresh`, the `mythe
 thesaurus and `languagetool`, builds
 Penwright, runs its tests, and installs it. Start it from the app menu or with `penwright`.
 
+## Install on Windows
+
+Download `Penwright-<version>-Setup.exe` from the release (or from the
+`penwright-windows-installer` artifact of the **windows** workflow) and run it. LibreOffice
+comes inside the installer, so nothing else is needed; it doesn't touch a LibreOffice you
+may already have. Setup offers to open Lotus Word Pro (.lwp) files with Penwright.
+
+On Windows the Logos panel finds a native Logos install by itself
+(`%LOCALAPPDATA%\Logos\Data\<id>\LibraryCatalog\catalog.db`) and opens books in Logos.exe
+directly. Grammar checking needs LanguageTool, which the installer doesn't carry: put a
+LanguageTool folder named `languagetool` and a Java runtime named `jre` inside the `bin`
+folder to turn it on. Printing goes through Windows' own print dialog.
+
+The Windows build uses MSYS2 (UCRT64) and the plain Qt 6 interface; see
+`packaging/windows/build.sh` and `.github/workflows/windows.yml`.
+
 ## Install on a Mac
 
 The Mac version is one self-contained app: LibreOffice, Qt and the icons are all inside
 `Penwright.app`, so nothing else needs installing. It runs on Apple silicon Macs (M1 and
 later) with macOS 15 Sequoia or newer.
 
-Download `Penwright-*-mac-apple-silicon.dmg` from a release (or from the `penwright-mac-dmg`
-artifact of a run of the **macos** workflow), open it, and drag Penwright to Applications.
+Download `Penwright-*-mac-apple-silicon.dmg` from a release that includes it (or from the
+`penwright-mac-dmg` artifact of a run of the **macos** workflow), open it, and drag Penwright to Applications.
 The app isn't signed with an Apple Developer account, so macOS blocks the first launch:
 open System Settings > Privacy & Security and click **Open Anyway**. The disk image has a
 "How to open Penwright.txt" with the details. Grammar checking needs LanguageTool from
@@ -194,8 +295,11 @@ runs fine while LibreOffice itself is open.
 | `src/convertdialog.*` | File > Convert Word Pro Files |
 | `src/logoscatalog.*` | Bible references, reading Logos's catalog.db, matching books, ref.ly links |
 | `src/logospanel.*` | The Logos Library panel |
+| `src/claudepanel.*` | The Claude panel: claude.ai in a dock, and Send Selection |
 | `src/findreplacebar.*` | The Find & Replace bar |
 | `src/documentprinter.*` | Print and Print Preview (PDF from the engine, CUPS, Poppler) |
+| `src/notes.*`, `src/notedialog.*` | Footnotes and endnotes, and the Footnote or Endnote dialog |
+| `src/review.*`, `src/reviewmargin.*` | Comments and tracked changes, and the cards beside the page |
 | `src/mainwindow.*` | Window, actions, status bar, focus mode, open and save |
 | `src/penwrightui.rc` | Menus and toolbar, shared by the KDE and plain Qt builds |
 | `tests/engine_smoke.cpp` | Opens, types, formats, renders, saves and reopens documents |
@@ -203,6 +307,8 @@ runs fine while LibreOffice itself is open.
 | `tests/writing_tools.cpp` | Spelling, word lists, grammar (with a stand-in server) and thesaurus |
 | `tests/themes.cpp` | Profile settings, the themes and dark pages |
 | `tests/find_print.cpp` | Find & Replace in the real window, printing and the print options |
+| `tests/notes.cpp` | Footnotes and endnotes in the real window, checked in PDF exports and saved files |
+| `tests/review.cpp` | Comments and tracked changes in the real window and in saved files |
 | `tests/logos_catalog.cpp` | References, catalog reading and matching (with a stand-in catalog), the panel |
 | `data/hunspell/` | SCOWL en_US-large dictionary (see its README for the license) |
 | `data/wordlists/biblical-en.txt` | The biblical word list |

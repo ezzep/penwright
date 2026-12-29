@@ -2,7 +2,7 @@
 <!DOCTYPE gui SYSTEM "kpartgui.dtd">
 <!-- Menus and toolbars. KDE builds read this through KXmlGui (so toolbars and
      shortcuts can be changed in Settings); the plain Qt build reads it too. -->
-<gui name="penwright" version="8">
+<gui name="penwright" version="14">
   <MenuBar>
     <Menu name="file"><text>&amp;File</text>
       <Action name="file_new"/>
@@ -38,14 +38,21 @@
       <Action name="view_show_infobox"/>
       <Action name="view_show_outline"/>
       <Action name="view_show_logos"/>
+      <Action name="view_show_claude"/>
+      <Action name="view_show_review"/>
       <Action name="view_divider_tabs"/>
       <Action name="view_focus_mode"/>
+      <Action name="view_smooth_typing"/>
       <Separator/>
       <Action name="view_zoom_in"/>
       <Action name="view_zoom_out"/>
       <Action name="view_actual_size"/>
       <Action name="view_zoom_page_width"/>
       <Separator/>
+      <Menu name="view_toolbar_style"><text>Tool&amp;bar Style</text>
+        <Action name="view_toolbar_classic"/>
+        <Action name="view_toolbar_ribbon"/>
+      </Menu>
       <Menu name="view_theme"><text>&amp;Theme</text>
         <Action name="theme_classic"/>
         <Action name="theme_blue"/>
@@ -57,6 +64,17 @@
       <Action name="insert_table"/>
       <Action name="insert_image"/>
       <Action name="insert_page_break"/>
+      <Separator/>
+      <Action name="insert_page_number"/>
+      <Action name="insert_page_count"/>
+      <Separator/>
+      <Action name="insert_footnote"/>
+      <Action name="insert_endnote"/>
+      <Action name="insert_note_dialog"/>
+      <Separator/>
+      <Action name="notes_toggle"/>
+      <Action name="notes_next"/>
+      <Action name="notes_previous"/>
     </Menu>
     <Menu name="text"><text>&amp;Text</text>
       <Action name="format_bold"/>
@@ -78,11 +96,45 @@
       <Separator/>
       <Action name="format_clear"/>
     </Menu>
+    <Menu name="page"><text>&amp;Page</text>
+      <Action name="page_header"/>
+      <Action name="page_footer"/>
+      <Action name="page_first_different"/>
+      <Separator/>
+      <Action name="page_numbers"/>
+      <Separator/>
+      <Action name="page_edit_header"/>
+      <Action name="page_edit_footer"/>
+      <Action name="page_back_to_text"/>
+      <Separator/>
+      <Action name="insert_page_break"/>
+    </Menu>
     <Menu name="tools"><text>T&amp;ools</text>
       <Action name="tools_spell_auto"/>
       <Action name="tools_thesaurus"/>
       <Separator/>
+      <Action name="tools_send_to_claude"/>
+      <Separator/>
       <Action name="tools_writing_settings"/>
+    </Menu>
+    <Menu name="review"><text>&amp;Review</text>
+      <Action name="review_comment"/>
+      <Action name="review_comment_next"/>
+      <Action name="review_comment_previous"/>
+      <Action name="review_comments_delete"/>
+      <Separator/>
+      <Action name="review_track"/>
+      <Action name="review_show_marks"/>
+      <Separator/>
+      <Action name="review_change_next"/>
+      <Action name="review_change_previous"/>
+      <Action name="review_accept"/>
+      <Action name="review_reject"/>
+      <Action name="review_accept_all"/>
+      <Action name="review_reject_all"/>
+      <Separator/>
+      <Action name="view_show_review"/>
+      <Action name="review_author"/>
     </Menu>
     <Menu name="table"><text>T&amp;able</text>
       <Action name="insert_table"/>
@@ -101,7 +153,10 @@
       <Action name="options_configure_keybinding"/>
     </Menu>
   </MenuBar>
-  <ToolBar name="mainToolBar" noMerge="1"><text>Main Toolbar</text>
+  <!-- Classic style: small icons without labels, like Word Pro's SmartIcons, so both bars fit in one
+       short row. KDE would otherwise put text beside the main toolbar's icons. View > Toolbar Style
+       switches to the ribbon instead. -->
+  <ToolBar name="mainToolBar" noMerge="1" iconText="icononly" iconSize="16"><text>Main Toolbar</text>
     <Action name="file_new"/>
     <Action name="file_open"/>
     <Action name="file_save"/>
@@ -113,10 +168,11 @@
     <Separator/>
     <Action name="view_show_infobox"/>
     <Action name="view_show_logos"/>
+    <Action name="view_show_claude"/>
     <Action name="view_focus_mode"/>
   </ToolBar>
   <!-- SmartIcons: formatting always, table tools only while the cursor is in a table. -->
-  <ToolBar name="contextToolBar" noMerge="1"><text>SmartIcons</text>
+  <ToolBar name="contextToolBar" noMerge="1" iconText="icononly" iconSize="16"><text>SmartIcons</text>
     <Action name="format_bold"/>
     <Action name="format_italic"/>
     <Action name="format_underline"/>
@@ -131,6 +187,8 @@
     <Separator/>
     <Action name="insert_table"/>
     <Action name="insert_image"/>
+    <Action name="review_comment"/>
+    <Action name="review_track"/>
     <Action name="table_insert_row_above"/>
     <Action name="table_insert_row_below"/>
     <Action name="table_insert_column_left"/>

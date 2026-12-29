@@ -41,15 +41,18 @@ private:
     }
 
     /// Typing is queued in the engine, so "modified" can arrive before the last key does.
-    /// Waits until the whole document reads @p text.
+    /// Waits until the whole document reads @p text. It reads an export and sends no commands:
+    /// on Windows, polling with Select All while keys were still queued sometimes lost one.
     static bool waitForText(LokDocument &doc, const QString &text)
     {
+        QString actual;
         const bool ok = QTest::qWaitFor([&] {
-            doc.uno(".uno:SelectAll");
             QTest::qWait(30);
-            return QString::fromUtf8(doc.selection("text/plain;charset=utf-8")).trimmed() == text;
+            actual = LokCommands::plainText(&doc).trimmed();
+            return actual == text;
         }, 20000);
-        doc.uno(".uno:GoToEndOfDoc");
+        if (!ok)
+            qWarning() << "The document reads" << actual << "instead of" << text;
         return ok;
     }
 
@@ -336,6 +339,6 @@ int main(int argc, char **argv)
     // LibreOffice's static destructors crash if they run after the engine is shut down,
     // so leave without running them (the same as the app does).
     fflush(nullptr);
-    std::_Exit(rc);
+    LokEngine::exitNow(rc);
 }
 #include "engine_smoke.moc"

@@ -18,8 +18,12 @@ class DocumentOutline;
 class DocumentPrinter;
 class DocumentView;
 class FindReplaceBar;
+#include "headerfooter.h"
+#include "notes.h"
+#include <QElapsedTimer>
 class InfoBox;
 class LogosPanel;
+class ClaudePanel;
 class LokDocument;
 class PickerButton;
 class QAction;
@@ -28,6 +32,9 @@ class QJsonArray;
 class QDockWidget;
 class QLabel;
 class QSlider;
+class QToolBar;
+class RibbonBar;
+class ReviewMargin;
 
 class MainWindow : public MainWindowBase
 {
@@ -81,15 +88,36 @@ private:
     void paste();
     void insertImage();
     void insertTable();
+    /// Page > Header / Footer: turns it on (cursor goes into it) or off (after asking).
+    void setHeaderFooter(HeaderFooter::Area area, bool on);
+    void setDifferentFirstPage(bool on);
+    void showPageNumbers();
+    /// Updates the Page and note actions to where the cursor is (header, footer, note, text).
+    void updateHeaderFooterActions();
+    /// Insert > Footnote / Endnote, with an automatic number or @p mark.
+    void insertNote(Notes::Kind kind, const QString &mark = {});
+    void showNoteDialog();
     void setTableContext(bool inTable);
+    void setupReviewActions();
+    /// Enables the review actions that have something to act on.
+    void updateReviewActions();
+    /// Accepts or rejects the change at the cursor (or in the selection) and goes to the next one.
+    void decideChange(bool accept);
+    void decideAllChanges(bool accept);
+    void chooseAuthorName();
     void setFocusMode(bool on);
     void goToPage(int page);
     void showContextMenu(const QJsonArray &menu);
     void addWordToDictionary();
     void showThesaurus();
+    /// Puts the selected text into the Claude panel's chat box (opening the panel if needed).
+    void sendSelectionToClaude();
     void showWritingToolsSettings();
     void updateGrammarStatus();
     void applyTheme();
+    void setupRibbon();
+    void setToolbarStyle(bool ribbon);
+    void compactSmartIcons();
     /// The page the cursor is on (1-based), from the status bar's page state.
     int currentPage() const;
     /// Prints @p pages on @p printer (CUPS first, then drawing through Qt) and says so in the status bar.
@@ -97,6 +125,7 @@ private:
 
     std::unique_ptr<LokDocument> m_doc;
     DocumentView *m_view = nullptr;
+    ReviewMargin *m_review = nullptr;
     FindReplaceBar *m_findBar = nullptr;
     QString m_path;
     bool m_modified = false;
@@ -109,15 +138,24 @@ private:
     QDockWidget *m_outlineDock = nullptr;
     LogosPanel *m_logos = nullptr;
     QDockWidget *m_logosDock = nullptr;
+    ClaudePanel *m_claude = nullptr; // null in builds without Qt WebEngine
+    QDockWidget *m_claudeDock = nullptr;
     PickerButton *m_stylePicker = nullptr;
     PickerButton *m_fontPicker = nullptr;
     PickerButton *m_sizePicker = nullptr;
     PickerButton *m_pagePicker = nullptr;
     QLabel *m_wordsLabel = nullptr;
     QLabel *m_grammarLabel = nullptr;
+    QLabel *m_trackingLabel = nullptr;
     QLabel *m_zoomLabel = nullptr;
     QSlider *m_zoomSlider = nullptr;
     bool m_inTable = false;
+    RibbonBar *m_ribbon = nullptr;
+    QToolBar *m_ribbonBar = nullptr; // holds the ribbon so it spans the window above the docks
+    /// Page 1 is a title page (its own page style, no header or footer). Learned whenever
+    /// the cursor is on page 1, since LibreOffice only reports the style at the cursor.
+    bool m_firstPageDifferent = false;
+    QElapsedTimer m_firstPageChanged;
     struct FocusRestore {
         bool active = false;
         bool menuBar = true, statusBar = true, tabs = true, maximized = false;

@@ -4,6 +4,9 @@
 #include "lokengine.h"
 #include "languagetoolserver.h"
 #include "mainwindow.h"
+#ifdef HAVE_WEBENGINE
+#include "claudepanel.h"
+#endif
 #include "theme.h"
 #include "writingtools.h"
 
@@ -12,6 +15,7 @@
 #include <QFileInfo>
 #include <QFileOpenEvent>
 #include <QIcon>
+#include <QResource>
 #include <QMessageBox>
 #include <cstdio>
 #include <cstdlib>
@@ -48,23 +52,58 @@ public:
 }
 #endif
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <QDir>
+
+// penwright.exe is a window program, so typed in a Command Prompt its output would vanish.
+// For --convert, write to the console it was started from (when output isn't redirected).
+static void attachParentConsole()
+{
+    if (GetStdHandle(STD_OUTPUT_HANDLE) || !AttachConsole(ATTACH_PARENT_PROCESS))
+        return;
+    std::freopen("CONOUT$", "w", stdout);
+    std::freopen("CONOUT$", "w", stderr);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     // "penwright --convert ...": convert files without a window (works without a display too).
     if (ConvertCli::wanted(argc, argv)) {
+#ifdef Q_OS_WIN
+        attachParentConsole();
+#endif
         QCoreApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("penwright"));
         app.setApplicationVersion(QStringLiteral(PENWRIGHT_VERSION));
         const int rc = ConvertCli::run(app.arguments());
         fflush(nullptr);
-        std::_Exit(rc);
+        LokEngine::exitNow(rc);
     }
 
+#ifdef HAVE_WEBENGINE
+    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts); // the web engine asks for this
+#endif
     QApplication app(argc, argv);
 #ifdef Q_OS_MACOS
     // The Mac app carries the Breeze icons in Penwright.app/Contents/Resources/icons.
     QIcon::setThemeSearchPaths(QIcon::themeSearchPaths()
                                << QCoreApplication::applicationDirPath() + QStringLiteral("/../Resources/icons"));
+#endif
+#ifdef Q_OS_WIN
+    // Windows has no icon themes of its own: the installer brings Breeze in share\icons,
+    // as folders or as compiled resources (mounted where Qt looks, under :/icons).
+    {
+        const QString icons = QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../share/icons"));
+        for (const QString &theme : {QStringLiteral("breeze"), QStringLiteral("breeze-dark")}) {
+            const QString rcc = icons + (theme == QLatin1String("breeze") ? QStringLiteral("/breeze-icons.rcc")
+                                                                           : QStringLiteral("/breeze-icons-dark.rcc"));
+            if (QFileInfo::exists(rcc))
+                QResource::registerResource(rcc, QStringLiteral("/icons/") + theme);
+        }
+        QIcon::setThemeSearchPaths(QIcon::themeSearchPaths() << QStringLiteral(":/icons") << icons);
+    }
 #endif
     // Outside Plasma there may be no icon theme set; prefer Breeze when it's installed.
     bool haveBreeze = false;
@@ -160,8 +199,11 @@ int main(int argc, char **argv)
     // static destructors, which crash once the engine is down.
     QApplication::closeAllWindows();
     QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+#ifdef HAVE_WEBENGINE
+    ClaudePanel::shutdown();
+#endif
     LokEngine::instance().shutdown();
     LanguageToolServer::instance().stop();
     fflush(nullptr);
-    std::_Exit(rc);
+    LokEngine::exitNow(rc);
 }
