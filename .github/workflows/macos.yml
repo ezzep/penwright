@@ -62,7 +62,7 @@ jobs:
       - name: Build Penwright
         run: |
           export PKG_CONFIG_PATH="$RUNNER_TEMP/poppler/lib/pkgconfig"
-          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DWITH_KF6=OFF \
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DWITH_KF6=OFF -DWITH_CLAUDE_PANEL=OFF \
             -DCMAKE_PREFIX_PATH="$QT_PREFIX;$(brew --prefix)" \
             -DLIBREOFFICE_PROGRAM_DIR=/Applications/LibreOffice.app/Contents/Frameworks
           cmake --build build -j"$(sysctl -n hw.ncpu)"
