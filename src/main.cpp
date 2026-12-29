@@ -13,6 +13,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFileInfo>
+#include <QFileOpenEvent>
 #include <QIcon>
 #include <QResource>
 #include <QMessageBox>
@@ -21,6 +22,34 @@
 
 #ifdef HAVE_KF6
 #include <KAboutData>
+#endif
+
+#ifdef Q_OS_MACOS
+namespace
+{
+// The Finder doesn't pass documents on the command line: a double-clicked or dropped file
+// arrives as a "file open" event instead.
+class FileOpenHandler : public QObject
+{
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::FileOpen) {
+            const QString file = static_cast<QFileOpenEvent *>(event)->file();
+            if (!file.isEmpty()) {
+                auto *window = new MainWindow;
+                if (window->load(file))
+                    window->show();
+                else
+                    delete window;
+            }
+            return true;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+};
+}
 #endif
 
 #ifdef Q_OS_WIN
@@ -57,6 +86,11 @@ int main(int argc, char **argv)
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts); // the web engine asks for this
 #endif
     QApplication app(argc, argv);
+#ifdef Q_OS_MACOS
+    // The Mac app carries the Breeze icons in Penwright.app/Contents/Resources/icons.
+    QIcon::setThemeSearchPaths(QIcon::themeSearchPaths()
+                               << QCoreApplication::applicationDirPath() + QStringLiteral("/../Resources/icons"));
+#endif
 #ifdef Q_OS_WIN
     // Windows has no icon themes of its own: the installer brings Breeze in share\icons,
     // as folders or as compiled resources (mounted where Qt looks, under :/icons).
@@ -157,6 +191,9 @@ int main(int argc, char **argv)
         window->show();
     }
 
+#ifdef Q_OS_MACOS
+    app.installEventFilter(new FileOpenHandler(&app));
+#endif
     const int rc = app.exec();
     // Close documents, stop LibreOffice, then leave without running LibreOffice's
     // static destructors, which crash once the engine is down.

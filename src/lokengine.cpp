@@ -65,6 +65,20 @@ QString LokEngine::programDir()
             return QDir::cleanPath(dir);
     }
     return QDir::cleanPath(candidates.first());
+#elif defined(Q_OS_MACOS)
+    // The Mac app carries its own LibreOffice inside Penwright.app/Contents/Resources;
+    // its libraries live in LibreOffice.app/Contents/Frameworks.
+    const QString appDir = QCoreApplication::applicationDirPath(); // Penwright.app/Contents/MacOS
+    const QStringList candidates = {
+        appDir + QStringLiteral("/../Resources/LibreOffice.app/Contents/Frameworks"),
+        QStringLiteral(PENWRIGHT_LO_PROGRAM_DIR),
+        QStringLiteral("/Applications/LibreOffice.app/Contents/Frameworks"),
+    };
+    for (const QString &dir : candidates) {
+        if (QFileInfo::exists(dir + QStringLiteral("/libmergedlo.dylib")) || QFileInfo::exists(dir + QStringLiteral("/libsofficeapp.dylib")))
+            return QDir::cleanPath(dir);
+    }
+    return QStringLiteral(PENWRIGHT_LO_PROGRAM_DIR);
 #else
     const QStringList candidates = {
         QStringLiteral(PENWRIGHT_LO_PROGRAM_DIR),

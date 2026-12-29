@@ -1,12 +1,15 @@
 name: windows
 
 # Builds Penwright for Windows with LibreOffice bundled inside, runs the tests there, and
-# makes the installer (Penwright-<version>-Setup.exe). The release workflow calls this too
-# and attaches the installer to the GitHub release.
+# makes the installer (Penwright-<version>-Setup.exe). Press "Run workflow" on the Actions
+# page for one as a download; the release workflow runs it when "Windows installer" is ticked
+# and attaches the installer to the release. Pull requests only run it when the Windows
+# packaging itself changes, so a Windows-only problem shows up when a Windows build is asked for.
 on:
-  push:
-    branches: [main]
   pull_request:
+    paths:
+      - 'packaging/windows/**'
+      - '.github/workflows/windows.yml'
   workflow_dispatch:
   workflow_call:
 

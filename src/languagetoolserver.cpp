@@ -56,10 +56,23 @@ QStringList LanguageToolServer::launchCommand(int port)
         java = app.filePath(QStringLiteral("jre/bin/java.exe"));
     jars << app.filePath(QStringLiteral("languagetool/languagetool-server.jar"));
 #endif
+#ifdef Q_OS_MACOS
+    // Apps started from the Dock don't see Homebrew's PATH, and /usr/bin/java is only a stub
+    // that asks to install Java. Homebrew's LanguageTool brings its own Java (openjdk).
+    for (const char *jdk : {"/opt/homebrew/opt/openjdk/bin/java", "/usr/local/opt/openjdk/bin/java"}) {
+        if (QFileInfo::exists(QLatin1String(jdk))) {
+            java = QLatin1String(jdk);
+            break;
+        }
+    }
+#endif
     jars << QStringList{
         QStringLiteral("/usr/share/java/languagetool/languagetool-server.jar"), // Arch
         QStringLiteral("/usr/share/languagetool/languagetool-server.jar"),
         QStringLiteral("/opt/languagetool/languagetool-server.jar"),
+        // Homebrew on a Mac (Apple silicon, then Intel)
+        QStringLiteral("/opt/homebrew/opt/languagetool/libexec/languagetool-server.jar"),
+        QStringLiteral("/usr/local/opt/languagetool/libexec/languagetool-server.jar"),
     };
     // A downloaded copy unpacked into Penwright's data folder also works.
     const QDir local(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));

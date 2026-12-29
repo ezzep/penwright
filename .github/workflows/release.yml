@@ -1,16 +1,32 @@
 name: release
 
-# Builds the Arch Linux package and the Windows installer and publishes them as a GitHub release, either by
-# pressing "Run workflow" on the Actions page (uses the version in the PKGBUILD) or by
-# pushing a tag like v0.4.0. A release made by hand on GitHub gets the package added.
+# Builds Penwright for the systems you pick and puts the files on the GitHub release for the
+# version in the PKGBUILD (making that release if it doesn't exist yet). Press "Run workflow"
+# on the Actions page and tick Linux, Windows and/or Mac. Each system can be done on its own,
+# at a different time: a run only replaces the files it built and leaves the others alone.
+# Pushing a tag like v0.4.0 builds the Arch Linux package only.
 on:
   workflow_dispatch:
+    inputs:
+      linux:
+        description: 'Arch Linux / CachyOS package'
+        type: boolean
+        default: true
+      windows:
+        description: 'Windows installer'
+        type: boolean
+        default: false
+      mac:
+        description: 'Mac app (.dmg)'
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
 jobs:
   package:
     name: Build the Arch Linux package
+    if: ${{ github.event_name == 'push' || inputs.linux }}
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
@@ -38,11 +54,19 @@ jobs:
 
   windows:
     name: Build the Windows installer
+    if: ${{ inputs.windows }}
     uses: ./.github/workflows/windows.yml
+
+  mac:
+    name: Build the Mac app
+    if: ${{ inputs.mac }}
+    uses: ./.github/workflows/macos.yml
 
   publish:
     name: Publish the release
-    needs: [package, windows]
+    needs: [package, windows, mac]
+    # Jobs that weren't ticked are skipped. Publish what was built, but nothing after a failure.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && contains(needs.*.result, 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -51,25 +75,44 @@ jobs:
         with:
           sparse-checkout: packaging/arch
       - uses: actions/download-artifact@v4
+        if: ${{ needs.package.result == 'success' }}
         with:
           name: package
       - uses: actions/download-artifact@v4
+        if: ${{ needs.windows.result == 'success' }}
         with:
           name: penwright-windows-installer
-      - name: Create the release, or add the package to an existing one
+      - uses: actions/download-artifact@v4
+        if: ${{ needs.mac.result == 'success' }}
+        with:
+          name: penwright-mac-dmg
+      - name: Create the release, or add the new files to an existing one
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          shopt -s nullglob
           ls -l
+          files=(./*.pkg.tar.* ./*-Setup.exe ./*.dmg)
+          test ${#files[@]} -gt 0
           pkgver=$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)
           tag="v$pkgver"
           if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber ./*.pkg.tar.* ./*-Setup.exe
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
           else
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Penwright ${tag#v}" \
-              --notes "Install on Arch or CachyOS: download the .pkg.tar.zst file below, then run \`sudo pacman -U penwright-*.pkg.tar.zst\`.
-
-          Install on Windows 10 or 11: download Penwright-*-Setup.exe below and run it. LibreOffice comes inside, so nothing else is needed." \
-              ./*.pkg.tar.* ./*-Setup.exe
+              --notes "Penwright ${tag#v}" "${files[@]}"
           fi
+          # Install notes for every system that has a file on the release by now.
+          assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          notes=""
+          if grep -q '\.pkg\.tar\.' <<<"$assets"; then
+            notes+="Install on Arch or CachyOS: download the .pkg.tar.zst file below, then run \`sudo pacman -U penwright-*.pkg.tar.zst\`."$'\n\n'
+          fi
+          if grep -q -- '-Setup\.exe$' <<<"$assets"; then
+            notes+="Install on Windows 10 or 11: download Penwright-*-Setup.exe below and run it. LibreOffice comes inside, so nothing else is needed."$'\n\n'
+          fi
+          if grep -q '\.dmg$' <<<"$assets"; then
+            notes+="Install on a Mac (Apple silicon, macOS 15 or newer): download the .dmg, drag Penwright to Applications, and follow \"How to open Penwright.txt\" in the disk image the first time you open it."$'\n\n'
+          fi
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes "$notes"

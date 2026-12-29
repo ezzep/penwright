@@ -240,6 +240,21 @@ folder to turn it on. Printing goes through Windows' own print dialog.
 The Windows build uses MSYS2 (UCRT64) and the plain Qt 6 interface; see
 `packaging/windows/build.sh` and `.github/workflows/windows.yml`.
 
+## Install on a Mac
+
+The Mac version is one self-contained app: LibreOffice, Qt and the icons are all inside
+`Penwright.app`, so nothing else needs installing. It runs on Apple silicon Macs (M1 and
+later) with macOS 15 Sequoia or newer.
+
+Download `Penwright-*-mac-apple-silicon.dmg` from a release that includes it (or from the
+`penwright-mac-dmg` artifact of a run of the **macos** workflow), open it, and drag Penwright to Applications.
+The app isn't signed with an Apple Developer account, so macOS blocks the first launch:
+open System Settings > Privacy & Security and click **Open Anyway**. The disk image has a
+"How to open Penwright.txt" with the details. Grammar checking needs LanguageTool from
+Homebrew (`brew install languagetool`); spelling and the thesaurus work without it.
+
+The app is built by `.github/workflows/macos.yml` with `packaging/macos/make-app.sh`.
+
 ## Build for development
 
 ```sh
