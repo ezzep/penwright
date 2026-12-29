@@ -420,6 +420,7 @@ private Q_SLOTS:
             panel.searchBox()->clear();
             panel.setTextForTesting(QStringLiteral("Nothing yet."));
             QCOMPARE(rows(panel), (QStringList{QStringLiteral("Pinned"), sermons}));
+            panel.setTextForTesting(QStringLiteral("Notes on John 3:16."));
 #ifndef Q_OS_WIN
             // Opening a pinned book asks for the passage; opening a heading does nothing.
             const QString log = dir.filePath(QStringLiteral("opened.txt"));
@@ -428,7 +429,6 @@ private Q_SLOTS:
             script.write(QStringLiteral("echo \"$1\" >> '%1'\n").arg(log).toUtf8());
             script.close();
             QSettings().setValue(QStringLiteral("Logos/openCommand"), QStringLiteral("/bin/sh \"%1\" {link}").arg(script.fileName()));
-            panel.setTextForTesting(QStringLiteral("Notes on John 3:16."));
             Q_EMIT panel.results()->itemActivated(panel.results()->topLevelItem(0), 0);
             Q_EMIT panel.results()->itemActivated(panel.results()->topLevelItem(1), 0);
             QFile opened(log);
