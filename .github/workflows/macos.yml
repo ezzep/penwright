@@ -94,7 +94,9 @@ jobs:
         if: success() || failure()
         run: |
           # Breeze icons, installed the way KDE does it (makes index.theme and the dark set).
-          git clone --depth 1 https://github.com/KDE/breeze-icons.git "$RUNNER_TEMP/breeze-icons"
+          # The release that matches Homebrew's Extra CMake Modules (newer ones ask for a newer ECM).
+          ecm=$(brew list --versions extra-cmake-modules | awk '{print $2}')
+          git clone --depth 1 --branch "v$ecm" https://github.com/KDE/breeze-icons.git "$RUNNER_TEMP/breeze-icons"
           cmake -S "$RUNNER_TEMP/breeze-icons" -B "$RUNNER_TEMP/breeze-build" -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$QT_PREFIX;$(brew --prefix)" -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/breeze" \
             -DWITH_ICON_GENERATION=OFF -DWITH_ICONS_LIBRARY=OFF -DBINARY_ICONS_RESOURCE=OFF -DBUILD_TESTING=OFF
